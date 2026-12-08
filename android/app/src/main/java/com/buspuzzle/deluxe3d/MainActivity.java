@@ -1,4 +1,4 @@
-package com.buspuzzle.deluxe;
+package com.buspuzzle.deluxe3d;
 
 import com.getcapacitor.BridgeActivity;
 

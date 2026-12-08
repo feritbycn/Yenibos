@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Bus Puzzle Deluxe</string>
     <string name="title_activity_main">Bus Puzzle Deluxe</string>
-    <string name="package_name">com.buspuzzle.deluxe</string>
-    <string name="custom_url_scheme">com.buspuzzle.deluxe</string>
+    <string name="package_name">com.buspuzzle.deluxe3d</string>
+    <string name="custom_url_scheme">com.buspuzzle.deluxe3d</string>
 </resources>
