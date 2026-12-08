@@ -129,3 +129,10 @@ Testler: `npm test`, `node tools/test-server.mjs`, `node tools/e2e.mjs`, `e2e2.m
 - **Premium** (Mağaza → Premium): Reklamsız, Özel VIP Tasarımları, Günlük Ek Ödül (+25), Premium Güç Paketi. Fiyatı koda yazılmaz (mağaza gösterir). Mağaza bağlı değilken düğmeler kapalıdır ve hiçbir şey verilmez; işlem kimliği tekrarı çift ödül vermez; "Satın alımları geri yükle" vardır. **Gerçek Google Play ile test EDİLMEDİ** (sahte mağaza eklentisiyle test edildi).
 - **Hata düzeltmesi**: 76–100. seviyelerde oyunda bulunmayan 8. bir renk üretiliyordu; 7 renge indirildi ve bu seviyeler yeniden üretildi (1–75 değişmedi).
 
+
+## v7.1: Gerçek AdMob bağlantısı
+- Eklenti: `@capacitor-community/admob` (^6.2). Uygulama kimliği `AndroidManifest.xml` içinde, reklam birimleri `src/config.js` içinde (ödüllü + geçiş).
+- Telefonda (yerel uygulama + eklenti) gerçek AdMob, tarayıcıda/testlerde etiketli sahte reklam kullanılır.
+- **debug APK** Google'ın test reklam birimlerini kullanır (`android/app/src/debug/assets/public/adenv.json`); **release APK/AAB** gerçek birimleri kullanır. Kendi release reklamına tıklama: hesabın kapanmasına yol açabilir.
+- Ödül yalnızca AdMob "ödül kazanıldı" olayı gelirse verilir; kapatma/yükleme hatasında verilmez.
+- **Gerçek cihazda test EDİLMEDİ.** Yeni AdMob hesabında ilk saatlerde/günlerde reklam dolmayabilir (hata → ödül yok).

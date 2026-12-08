@@ -23,10 +23,13 @@ export const SAVE_KEY = 'busPuzzleDeluxe.save.v1';
 export const ADS = {
   mode: 'test',
   admob: {
-    // Google'ın herkese açık TEST kimlikleri. Yayın öncesi kendi kimliklerinizle değiştirin.
-    appIdAndroid: 'ca-app-pub-3940256099942544~3347511713',
-    rewardedUnitAndroid: 'ca-app-pub-3940256099942544/5224354917',
-    interstitialUnitAndroid: 'ca-app-pub-3940256099942544/1033173712',   // Google test kimliği; yayında kendininkiyle değiştir
+    // GERÇEK kimlikler (release APK/AAB). Uygulama kimliği AndroidManifest.xml içinde de tanımlıdır.
+    appIdAndroid: 'ca-app-pub-6965926432305425~8053421150',
+    rewardedUnitAndroid: 'ca-app-pub-6965926432305425/8584351308',
+    interstitialUnitAndroid: 'ca-app-pub-6965926432305425/7403839415',
+    // Google'ın herkese açık TEST birimleri: debug APK'da (adenv.json varsa) bunlar kullanılır; kendi reklamına tıklamak hesabı kapattırabilir.
+    testRewardedUnitAndroid: 'ca-app-pub-3940256099942544/5224354917',
+    testInterstitialUnitAndroid: 'ca-app-pub-3940256099942544/1033173712',
   },
   testDurationMs: 3000,
 };
