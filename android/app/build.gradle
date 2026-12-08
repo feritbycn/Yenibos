@@ -7,7 +7,7 @@ android {
         applicationId "com.buspuzzle.deluxe"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()   // CI her derlemede artar (Play her yüklemede daha büyük sürüm kodu ister)
+        versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")   // CI her derlemede artar (Play her yüklemede daha büyük sürüm kodu ister)
         versionName "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
