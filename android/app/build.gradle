@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "com.ferit.buspuzzledeluxe"
+    namespace "com.buspuzzle.deluxe"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.ferit.buspuzzledeluxe"
+        applicationId "com.buspuzzle.deluxe"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

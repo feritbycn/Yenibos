@@ -1,4 +1,4 @@
-package com.ferit.buspuzzledeluxe;
+package com.buspuzzle.deluxe;
 
 import com.getcapacitor.BridgeActivity;
 
