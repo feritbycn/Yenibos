@@ -15,6 +15,29 @@ export class AdService {
       fetch('adenv.json').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.test) this.testUnits = true; }).catch(() => {});
     }
   }
+  /** Açılışta AdMob'u başlatır ve ödüllü + geçiş reklamını ÖNCEDEN yükler (gösterilmez). Böylece AdMob istekleri hemen görür ve reklam anında hazır olur. Döngü yok: her tür için en çok bir yükleme. */
+  warm({ interstitial = true } = {}) {
+    if (ADS.mode !== 'admob' || this._warmed) return; this._warmed = true;
+    // debug APK'da adenv.json okunana kadar kısa bekle (test birimleri doğru seçilsin)
+    setTimeout(async () => {
+      try {
+        const AdMob = window.Capacitor?.Plugins?.AdMob; if (!AdMob) return;
+        if (!this.inited) { await AdMob.initialize({ initializeForTesting: this.testUnits }); this.inited = true; }
+        this._pre('r'); if (interstitial) this._pre('i');
+      } catch { /* sessizce geç: reklam yoksa oyun etkilenmez */ }
+    }, 1500);
+  }
+  _pre(k) {
+    const AdMob = window.Capacitor?.Plugins?.AdMob; if (!AdMob) return Promise.resolve(false);
+    this._ready = this._ready || {};
+    const p = (k === 'r' ? AdMob.prepareRewardVideoAd({ adId: this._units().r }) : AdMob.prepareInterstitial({ adId: this._units().i })).then(() => true).catch(() => false);
+    this._ready[k] = p; return p;
+  }
+  /** Önceden yüklenmiş reklam varsa onu bekler, yoksa/başarısızsa bir kez yükler. */
+  async _need(k) {
+    const cur = this._ready && this._ready[k]; if (cur && (await cur)) { this._ready[k] = null; return; }
+    const ok = await this._pre(k); this._ready[k] = null; if (!ok) throw new Error('reklam yüklenemedi');
+  }
   _units() { return this.testUnits ? { r: ADS.admob.testRewardedUnitAndroid, i: ADS.admob.testInterstitialUnitAndroid } : { r: ADS.admob.rewardedUnitAndroid, i: ADS.admob.interstitialUnitAndroid }; }
   get mode() { return ADS.mode; }
   available() {
@@ -37,10 +60,10 @@ export class AdService {
       try {
         subs.push(await AdMob.addListener('onRewardedVideoAdReward', () => { rewarded = true; }));
         const dismissed = new Promise((res) => { AdMob.addListener('onRewardedVideoAdDismissed', () => res()).then((h) => subs.push(h)).catch(() => res()); });
-        await AdMob.prepareRewardVideoAd({ adId: this._units().r });
+        await this._need('r');
         await AdMob.showRewardVideoAd();
         await dismissed;
-      } finally { for (const h of subs) { try { h?.remove?.(); } catch { /* yok say */ } } }
+      } finally { for (const h of subs) { try { h?.remove?.(); } catch { /* yok say */ } } setTimeout(() => this._pre('r'), 800); }
       if (!rewarded) return { ok: false, reason: 'cancelled' };
       this.shown++; return { ok: true, token: `a${++tokenSeq}-${Date.now()}` };
     } catch (e) {
@@ -55,7 +78,7 @@ export class AdService {
       const AdMob = window.Capacitor.Plugins.AdMob;
       if (!this.inited) { await AdMob.initialize({ initializeForTesting: this.testUnits }); this.inited = true; }
       let h = null; const dismissed = new Promise((res) => { AdMob.addListener('onInterstitialAdDismissed', () => res()).then((x) => { h = x; }).catch(() => res()); });
-      try { await AdMob.prepareInterstitial({ adId: this._units().i }); await AdMob.showInterstitial(); await dismissed; } finally { try { h?.remove?.(); } catch { /* yok say */ } }
+      try { await this._need('i'); await AdMob.showInterstitial(); await dismissed; } finally { try { h?.remove?.(); } catch { /* yok say */ } setTimeout(() => this._pre('i'), 800); }
       this.shown++; return true;
     } catch { return false; }
   }

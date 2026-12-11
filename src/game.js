@@ -31,7 +31,7 @@ export class Game {
     this.backend = createBackend(this.save);
     this.sound = new Sound();
     this.ui = new UI(this);
-    this.ads = new AdService(this.ui); this.iap = new IapService(this); this.notifier = new Notifier(this); this.skipInterstitial = false;
+    this.ads = new AdService(this.ui); queueMicrotask(() => this.ads.warm({ interstitial: !this.save.data.ads?.removed })); this.iap = new IapService(this); this.notifier = new Notifier(this); this.skipInterstitial = false;
     const d = this.save.data;
     this.sound.setSound(d.settings.sound); this.sound.setVibe(d.settings.vibe);
     this.scene = new GameScene($('#stage'), { quality: d.settings.quality, preserve: !!opts.preserve });
