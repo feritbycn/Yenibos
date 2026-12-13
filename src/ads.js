@@ -30,13 +30,13 @@ export class AdService {
   _pre(k) {
     const AdMob = window.Capacitor?.Plugins?.AdMob; if (!AdMob) return Promise.resolve(false);
     this._ready = this._ready || {};
-    const p = (k === 'r' ? AdMob.prepareRewardVideoAd({ adId: this._units().r }) : AdMob.prepareInterstitial({ adId: this._units().i })).then(() => true).catch(() => false);
+    const p = (k === 'r' ? AdMob.prepareRewardVideoAd({ adId: this._units().r }) : AdMob.prepareInterstitial({ adId: this._units().i })).then(() => { this.lastError = ''; return true; }).catch((e) => { this.lastError = String(e?.code ?? '') + ' ' + String(e?.message ?? e ?? '').slice(0, 80); return false; });
     this._ready[k] = p; return p;
   }
   /** Önceden yüklenmiş reklam varsa onu bekler, yoksa/başarısızsa bir kez yükler. */
   async _need(k) {
     const cur = this._ready && this._ready[k]; if (cur && (await cur)) { this._ready[k] = null; return; }
-    const ok = await this._pre(k); this._ready[k] = null; if (!ok) throw new Error('reklam yüklenemedi');
+    const ok = await this._pre(k); this._ready[k] = null; if (!ok) throw new Error('yükleme: ' + (this.lastError || 'bilinmiyor'));
   }
   _units() { return this.testUnits ? { r: ADS.admob.testRewardedUnitAndroid, i: ADS.admob.testInterstitialUnitAndroid } : { r: ADS.admob.rewardedUnitAndroid, i: ADS.admob.interstitialUnitAndroid }; }
   get mode() { return ADS.mode; }
