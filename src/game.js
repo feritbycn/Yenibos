@@ -470,7 +470,8 @@ export class Game {
   }
   async requestAd(placement) {
     if (!this.ads.available()) { this.ui.toast('Reklam servisi hazır değil. Ödül verilmedi.', 'bad'); return false; }
-    this.adOpen = true; const r = await this.ads.showRewarded(placement); this.adOpen = false;
+    if (this.adBusy) return false;                       // çift dokunuşta ikinci reklam/ödül olmasın
+    this.adBusy = true; this.adOpen = true; let r; try { r = await this.ads.showRewarded(placement); } finally { this.adOpen = false; this.adBusy = false; }
     if (!r.ok) { this.ui.toast(r.reason === 'cancelled' ? 'Reklam tamamlanmadı, ödül verilmedi.' : 'Reklam yüklenemedi. Daha sonra tekrar dene.' + (r.error ? ` (${String(r.error).slice(0, 70)})` : ''), 'bad'); return false; }
     if (!this.ads.consume(r.token)) return false;
     this.save.data.stats.ads++; this.save.save(); return true;

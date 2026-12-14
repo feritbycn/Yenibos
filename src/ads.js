@@ -63,8 +63,10 @@ export class AdService {
         await this._need('r');
         await AdMob.showRewardVideoAd();
         await dismissed;
+        // Bazı cihazlarda ödül olayı kapanış olayından hemen SONRA gelir: kısa süre bekle.
+        for (let i = 0; i < 15 && !rewarded; i++) await new Promise((r) => setTimeout(r, 100));
       } finally { for (const h of subs) { try { h?.remove?.(); } catch { /* yok say */ } } setTimeout(() => this._pre('r'), 800); }
-      if (!rewarded) return { ok: false, reason: 'cancelled' };
+      if (!rewarded) return { ok: false, reason: 'cancelled', error: 'ödül olayı gelmedi' };
       this.shown++; return { ok: true, token: `a${++tokenSeq}-${Date.now()}` };
     } catch (e) {
       return { ok: false, reason: 'error', error: String(e?.message || e) };
