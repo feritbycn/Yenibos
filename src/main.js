@@ -29,6 +29,8 @@ function splashTick() {
 if (MIN_SPLASH) splashTick(); else { if (bar) bar.style.width = '100%'; setTimeout(() => document.getElementById('loading')?.classList.add('gone'), 400); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) game.notifier.reschedule(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.phase === 'play' && !game.paused && !game.ui.hasModal) game.pause(); });
+setTimeout(() => game.updater?.check(), 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && game.phase === 'menu') setTimeout(() => game.updater?.check(), 800); });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 // Android geri tuşu (Capacitor)
 document.addEventListener('backbutton', () => {

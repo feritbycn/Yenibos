@@ -15,6 +15,7 @@ import { Notifier } from './notify.js';
 import { makeRng } from './rng.js';
 import { createBackend } from './backend.js';
 import { Clock } from './time.js';
+import { Updater } from './updater.js';
 import { starsForMoves, starsForExtra, levelScore } from './clockmath.js';
 import { SHOP, DAILY_REWARDS, POWER_INFO, ACHIEVEMENTS, ensureDailyQuests, questDef, dayKey, dayDiff } from './economy.js';
 
@@ -31,7 +32,7 @@ export class Game {
     this.backend = createBackend(this.save);
     this.sound = new Sound();
     this.ui = new UI(this);
-    this.ads = new AdService(this.ui); queueMicrotask(() => this.ads.warm({ interstitial: !this.save.data.ads?.removed })); this.iap = new IapService(this); this.notifier = new Notifier(this); this.skipInterstitial = false;
+    this.ads = new AdService(this.ui); this.updater = new Updater(this); queueMicrotask(() => this.ads.warm({ interstitial: !this.save.data.ads?.removed })); this.iap = new IapService(this); this.notifier = new Notifier(this); this.skipInterstitial = false;
     const d = this.save.data;
     this.sound.setSound(d.settings.sound); this.sound.setVibe(d.settings.vibe);
     this.scene = new GameScene($('#stage'), { quality: d.settings.quality, preserve: !!opts.preserve });
