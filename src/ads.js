@@ -56,17 +56,29 @@ export class AdService {
       }
       const AdMob = window.Capacitor.Plugins.AdMob;
       if (!this.inited) { await AdMob.initialize({ initializeForTesting: this.testUnits }); this.inited = true; }
-      let rewarded = false; const subs = [];
+      let rewarded = false, failed = null; const subs = []; const trace = [];
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       try {
-        subs.push(await AdMob.addListener('onRewardedVideoAdReward', () => { rewarded = true; }));
-        const dismissed = new Promise((res) => { AdMob.addListener('onRewardedVideoAdDismissed', () => res()).then((h) => subs.push(h)).catch(() => res()); });
+        let resolveD; const dismissed = new Promise((r) => { resolveD = r; });
+        subs.push(await AdMob.addListener('onRewardedVideoAdReward', () => { rewarded = true; trace.push('ödül'); }));
+        subs.push(await AdMob.addListener('onRewardedVideoAdDismissed', () => { trace.push('kapandı'); resolveD(); }));
+        subs.push(await AdMob.addListener('onRewardedVideoAdFailedToShow', (e) => { failed = e; trace.push('gösterilemedi'); resolveD(); }));
         await this._need('r');
-        await AdMob.showRewardVideoAd();
-        await dismissed;
-        // Bazı cihazlarda ödül olayı kapanış olayından hemen SONRA gelir: kısa süre bekle.
-        for (let i = 0; i < 15 && !rewarded; i++) await new Promise((r) => setTimeout(r, 100));
+        // Eklenti, ödül kazanılınca show() sözünü ödül bilgisiyle çözer; kapanmadan önce ya da hiç çözülmeyebilir: olaylara ve söze birlikte güven.
+        let shownAt = 0;
+        AdMob.showRewardVideoAd().then((it) => { shownAt = Date.now(); if (it) { rewarded = true; trace.push('söz'); } }).catch((e) => { failed = e; trace.push('hata'); resolveD(); });
+        const t0 = Date.now();
+        for (;;) {
+          const done = await Promise.race([dismissed.then(() => 1), sleep(500).then(() => 0)]);
+          if (done) break;
+          if (rewarded && shownAt && Date.now() - shownAt > 20000) break;   // ödül alındı ama kapanış olayı hiç gelmedi
+          if (Date.now() - t0 > 600000) break;                               // güvenlik: 10 dk
+        }
+        // Ödül olayı kapanıştan sonra da gelebilir: kısa süre bekle.
+        for (let i = 0; i < 15 && !rewarded && !failed; i++) await sleep(100);
       } finally { for (const h of subs) { try { h?.remove?.(); } catch { /* yok say */ } } setTimeout(() => this._pre('r'), 800); }
-      if (!rewarded) return { ok: false, reason: 'cancelled', error: 'ödül olayı gelmedi' };
+      if (failed) return { ok: false, reason: 'error', error: 'gösterilemedi: ' + String(failed?.message ?? failed?.code ?? '').slice(0, 60) };
+      if (!rewarded) return { ok: false, reason: 'cancelled', error: 'olaylar: ' + (trace.join(',') || 'yok') };
       this.shown++; return { ok: true, token: `a${++tokenSeq}-${Date.now()}` };
     } catch (e) {
       return { ok: false, reason: 'error', error: String(e?.message || e) };
