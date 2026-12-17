@@ -1,4 +1,5 @@
 import { Game } from './game.js';
+import { Presence } from './presence.js';
 import * as __E from './engine.js';
 import * as __CFG from './config.js';
 import { solve as __solve } from './solver.js';
@@ -30,6 +31,7 @@ if (MIN_SPLASH) splashTick(); else { if (bar) bar.style.width = '100%'; setTimeo
 document.addEventListener('visibilitychange', () => { if (document.hidden) game.notifier.reschedule(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.phase === 'play' && !game.paused && !game.ui.hasModal) game.pause(); });
 setTimeout(() => game.updater?.check(), 3000);
+if (window.Capacitor?.isNativePlatform?.()) new Presence(game.save).start();   // yalnızca telefonda; tarayıcı/test sayılmaz
 document.addEventListener('visibilitychange', () => { if (!document.hidden && game.phase === 'menu') setTimeout(() => game.updater?.check(), 800); });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 // Android geri tuşu (Capacitor)

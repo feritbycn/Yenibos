@@ -394,7 +394,7 @@ export class UI {
         <div class="switch"><span class="lab">${ico('bell', 24)} Bildirimler (günlük ödül hatırlatması)</span><button class="tg ${G.save.data.notif.enabled ? 'on' : ''}" data-act="notif" aria-label="Bildirimler"></button></div>
         <button class="btn blue" data-act="tut" style="margin-bottom:9px">Eğitimi tekrar göster</button>
         ${inGame ? '' : `<button class="btn red" data-act="reset">İlerlemeyi sıfırla</button>`}
-        <p style="margin-top:12px;font-size:12px;color:#58649a;text-align:center">Reklam modu: <b>${ADS.mode === 'test' ? 'TEST (geliştirme)' : ADS.mode === 'admob' ? 'AdMob' : 'Kapalı'}</b><br>Tüm 3D modeller ve sesler kodla üretilmiştir (özgün).</p>`);
+        <p style="margin-top:12px;font-size:12px;color:#58649a;text-align:center">Tüm 3D modeller ve sesler kodla üretilmiştir (özgün).</p>`);
     };
     render();
     this.onAct(c, {
