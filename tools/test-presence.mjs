@@ -35,14 +35,14 @@ a.state.dead = true; const e = mk(a.store, a.state); a.clock.t += 120000; assert
   const game = { save: { data, save() {} }, phase: 'play', ui: { setCoins() {}, toast: (t) => toasts.push(t), renderMenu() {}, hasModal: false }, sound: { play() {} }, renderPowerBar() {}, goMenu() {} };
   { const t = Object.assign(Object.create(Game.prototype), { save: game.save, ui: { toast() {} }, ads: { available: () => true, showRewarded: async (p) => p === 'bad' ? { ok: false, reason: 'cancelled' } : { ok: true, token: 'k' }, consume: () => true }, addCoins() {}, sound: { play() {} }, renderPowerBar() {} });
     assert.equal(await t.adPower('vip'), true); assert.equal(await t.requestAd('bad'), false); await t.doubleReward(40);
-    assert.deepEqual(data.activity.map((x) => [x.k, x.p, x.v]), [['ad', 'power-vip', 0], ['adskip', 'bad', 0], ['ad', 'double-reward', 40]]); assert.equal(data.stats.ads, 2);
+    assert.deepEqual(data.activity.map((x) => [x.k, x.p, x.v]), [['ad', 'power-vip', 0], ['adskip', 'bad', 0], ['ad', 'double-reward', 40]]); assert.equal(data.stats.ads, 2); assert.deepEqual(data.adBy, { 'power-vip': 1, 'double-reward': 1 });
     for (let i = 0; i < 40; i++) t.track('win', '3', i); assert.equal(data.activity.length, 30); data.powerups.vip = 1;
-    const { sanitize } = await import('../src/save.js'); assert.deepEqual(sanitize(JSON.parse(JSON.stringify(data))).activity, data.activity); console.log('PASS activity log: ad reward, skipped ad, 30 limit, saved'); }
+    const { sanitize } = await import('../src/save.js'); assert.deepEqual(sanitize(JSON.parse(JSON.stringify(data))).activity, data.activity); assert.deepEqual(sanitize(JSON.parse(JSON.stringify(data))).adBy, data.adBy); console.log('PASS activity log: ad reward, skipped ad, 30 limit, saved'); }
   const g = mk(); g.p.save = game.save; g.p.onGrant = (x) => Game.prototype.applyGrant.call(game, x); await g.p.beat();
   const iv = (v) => ({ integerValue: String(v) });
   g.state.grants = [{ id: 'A', fields: { coins: iv(500), powerups: { mapValue: { fields: { call: iv(3), vip: iv(-5), bad: iv(9), __proto__x: iv(1) } } } } }, { id: 'B', fields: { level: iv(12) } }];
   g.state.failDelete = true; g.clock.t += 120000; assert.equal(await g.p.beat(), true, 'silme hatası sinyali bozmaz');
-  assert.equal(data.coins, 560); assert.equal(data.powerups.call, 4); assert.equal(data.powerups.vip, 0); assert.ok(!('bad' in data.powerups));
+  assert.equal(g.db.get('u1').adBy.mapValue.fields['power-vip'].integerValue, '1'); assert.equal(data.coins, 560); assert.equal(data.powerups.call, 4); assert.equal(data.powerups.vip, 0); assert.ok(!('bad' in data.powerups));
   assert.equal(g.db.get('u1').coins.integerValue, '560', 'yeni değer aynı sinyalde panele döner');
   g.clock.t += 120000; await g.p.beat(); assert.equal(data.coins, 560, 'iki kez uygulanmaz'); assert.equal(data.level, 1, 'oyun ortasında seviye değişmez'); assert.deepEqual(g.state.grants.map((x) => x.id), ['B']);
   game.phase = 'menu'; g.clock.t += 120000; await g.p.beat(); assert.equal(data.level, 12); assert.equal(g.state.grants.length, 0);

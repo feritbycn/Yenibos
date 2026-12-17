@@ -34,7 +34,8 @@ dialog{border:0;padding:0;background:var(--card);color:var(--ink);margin:0 0 0 a
 .ed{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.ed small{color:var(--dim);font-size:13px;display:block}.ed small.ch{color:var(--sun)}
 .step{display:flex;gap:5px}.step button{width:44px;padding:0;font-size:19px}.step input{width:88px;text-align:center;background:var(--bg)}
 .note{color:var(--dim);font-size:13px;margin:14px 0}.note.warn{color:var(--sun)}.db .main{width:100%;margin-top:14px;padding:10px 16px}.row .date{padding-left:14px}
-.lh{margin-top:26px}.ev{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}.ev b{font-weight:600}.ev.a b{color:var(--sun)}.ev small{color:var(--dim);font-size:13px}.ev time{color:var(--dim);font-size:13px;text-align:right}.ev small{grid-column:1}
+.lh{margin:26px 0 12px}.ab{display:grid;grid-template-columns:1fr auto;gap:7px 12px;padding:9px 0}.ab div{grid-column:1/-1;background:var(--up);border-radius:4px}.ab i{display:block;height:6px;border-radius:4px;background:var(--sun)}.ab b{font-variant-numeric:tabular-nums}
+.ev{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}.ev b{font-weight:600}.ev.a b{color:var(--sun)}.ev small{color:var(--dim);font-size:13px}.ev time{color:var(--dim);font-size:13px;text-align:right}.ev small{grid-column:1}
 .pend{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:10px 0}.pend span{margin-right:auto}
 input[type=number]{appearance:textfield;-moz-appearance:textfield}input::-webkit-inner-spin-button{display:none}
 @media(max-width:820px){main{padding:16px 14px}.top{grid-template-columns:1fr}.online{flex-direction:row;align-items:center;justify-content:flex-start;gap:16px}.online span{margin:0}.online strong{font-size:56px}
@@ -58,7 +59,7 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input::-webkit
 <button id="more" hidden>Daha fazla göster</button>
 </div></main>
 <dialog id="dlg" aria-labelledby="dn"><div class="dh"><div><h2 id="dn"></h2><span class="seen" id="ds"></span></div><button id="dx" aria-label="Kapat">×</button></div>
-<div class="db"><div class="mini" id="mini"></div><h2>Düzenle</h2><p class="note" id="dnote"></p><div id="eds"></div><button id="send" class="main" disabled>Gönder</button><p class="note" id="dmsg" role="status"></p><div id="pends"></div><h2 class="lh">Reklamlar ve son hareketler</h2><p class="note" id="adsum"></p><div id="log"></div></div></dialog>
+<div class="db"><div class="mini" id="mini"></div><h2>Düzenle</h2><p class="note" id="dnote"></p><div id="eds"></div><button id="send" class="main" disabled>Gönder</button><p class="note" id="dmsg" role="status"></p><div id="pends"></div><h2 class="lh">İzlediği reklamlar</h2><p class="note" id="adsum"></p><div id="adby"></div><h2 class="lh">Son 30 hareket</h2><p class="note" id="lognote"></p><div id="log"></div></div></dialog>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
@@ -169,7 +170,13 @@ function head() {
   $('dn').textContent = cur.name; seen($('ds'), cur);
   $('mini').replaceChildren(...[['Seviye', num(cur.level)], ['Jeton', num(cur.coins)], ['Yıldız', cur.stars == null ? '–' : num(cur.stars)]].map(([k, v]) => { const d = el('div'); d.append(el('strong', v), el('span', k)); return d; }));
   const log = Array.isArray(cur.log) ? cur.log.filter((e) => e && typeof e === 'object') : [], t0 = today(), td = log.filter((e) => e.k === 'ad' && int(e.t) >= t0).length;
-  $('adsum').textContent = cur.ads == null ? 'Bu bilgi, oyuncu yeni sürümü yükleyince görünür.' : `Toplam ${num(cur.ads)} ödüllü reklam izlemiş` + (td ? `, ${log.length >= 30 && int(log[0].t) >= t0 ? 'en az ' : ''}${td} tanesi bugün.` : '.') + ' Aşağıda son 30 hareketi var.';
+  $('adsum').textContent = cur.ads == null ? 'Bu bilgi, oyuncu yeni sürümü yükleyince görünür.' : `Toplam ${num(cur.ads)} ödüllü reklam izlemiş` + (td ? `, ${log.length >= 30 && int(log[0].t) >= t0 ? 'en az ' : ''}${td} tanesi bugün.` : '.');
+  $('lognote').textContent = log.length ? '' : 'Henüz hareket yok.'; $('lognote').hidden = !!log.length;
+  const by = new Map(); let known = 0;
+  for (const [k, v] of Object.entries(cur.adBy || {})) { const n = int(v), l = gain(k, 0); if (n > 0) { by.set(l, (by.get(l) || 0) + n); known += n; } }
+  if (cur.adBy && int(cur.ads) > known) by.set('Daha önce izlenen (ödülü kaydedilmemiş)', int(cur.ads) - known);
+  const top = Math.max(1, ...by.values());
+  $('adby').replaceChildren(...[...by].sort((a, b) => b[1] - a[1]).map(([l, n]) => { const r = el('div', null, 'ab'), w = el('div'), f = el('i'); f.style.width = n / top * 100 + '%'; w.append(f); r.append(el('span', l), el('b', num(n) + ' kez'), w); return r; }));
   $('log').replaceChildren(...log.slice().reverse().map((e) => { const [a, b, ad] = describe(e), r = el('div', null, 'ev' + (ad ? ' a' : '')), t = el('time', ago(int(e.t))); t.title = when(int(e.t)); r.append(el('b', a), t, el('small', b)); return r; }));
   const old = !cur.powerups; $('dnote').className = 'note' + (old ? ' warn' : '');
   $('dnote').textContent = old ? 'Bu oyuncu eski sürümü kullanıyor. Değişiklik, oyunu güncelleyince ulaşır.' : `Son aktif: ${when(ms(cur.lastSeen))}. İlk giriş: ${when(ms(cur.created))}. ${cur.google ? 'Google ile giriş yapmış.' : 'Misafir oyuncu.'}`;

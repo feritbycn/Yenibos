@@ -103,6 +103,7 @@ export class Presence {
       stars: fint(Object.values(d.completed || {}).reduce((a, b) => a + (Number(b) || 0), 0)),
       powerups: { mapValue: { fields: Object.fromEntries(SHARED_POWERS.map((k) => [k, fint(d.powerups?.[k] || 0)])) } },
       ads: fint(d.stats?.ads || 0),
+      adBy: { mapValue: { fields: Object.fromEntries(Object.entries(d.adBy || {}).map(([k, v]) => [k, fint(v)])) } },
       log: { arrayValue: { values: (d.activity || []).slice(-30).map((x) => ({ mapValue: { fields: { t: fint(x.t), k: { stringValue: x.k }, p: { stringValue: x.p }, v: fint(x.v) } } })) } },
       online: { booleanValue: online }, google: { booleanValue: this.signedIn },
     };
