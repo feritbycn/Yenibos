@@ -78,6 +78,23 @@ export class Game {
     }
     this.renderPowerBar();
   }
+  /** Yönetim panelinden gelen değişiklik. coins/powerups = fark (+/-), level = yeni seviye. true: sunucudan silinebilir. */
+  applyGrant(g) {
+    const d = this.save.data;
+    if (d.inboxDone.includes(g.id)) return true;
+    if (g.level > 0 && this.phase !== 'menu') return false;      // seviye oyun ortasında değişmez; menüye dönünce uygulanır
+    const int = (v) => (Number.isFinite(v) ? Math.trunc(v) : 0), parts = []; let minus = false;
+    const add = (v, name) => { if (v > 0) parts.push(`+${v} ${name}`); else if (v < 0) minus = true; };
+    const c = int(g.coins); if (c) { d.coins = Math.min(1e9, Math.max(0, d.coins + c)); if (c > 0) d.stats.coinsEarned += c; add(c, 'jeton'); }
+    for (const [k, v0] of Object.entries(g.powerups || {})) { const v = int(v0); if (v && Object.hasOwn(d.powerups, k)) { d.powerups[k] = Math.min(999, Math.max(0, d.powerups[k] + v)); add(v, POWER_INFO[k]?.name || k); } }
+    const lv = int(g.level); if (lv > 0) d.level = Math.min(100000, lv);
+    d.inboxDone.push(g.id); this.save.save(true);
+    this.ui.setCoins(d.coins, true); this.renderPowerBar();
+    if (this.phase === 'menu') { if (lv > 0 && !this.ui.hasModal) this.goMenu(); else this.ui.renderMenu(); }
+    if (parts.length) { this.ui.toast(`Hediye geldi: ${parts.join(', ')}`, 'good'); this.sound.play('coin'); }
+    else if (minus || lv > 0) this.ui.toast('Hesabın güncellendi.');
+    return true;
+  }
   /** Günlük giriş: zamana güvenilebiliyorsa bu haftanın giriş günlerine bugünü işler. */
   recordLogin() {
     if (!Clock.trusted()) return;

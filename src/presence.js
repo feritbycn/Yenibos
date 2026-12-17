@@ -8,6 +8,9 @@ import { PRESENCE } from './config.js';
 const LS_KEY = 'bpd.presence';
 const DEAD = /USER_NOT_FOUND|USER_DISABLED|INVALID_REFRESH_TOKEN|TOKEN_EXPIRED/;
 
+/** Panelde görünen ve panelden değiştirilebilen güçlendiriciler. */
+export const SHARED_POWERS = ['call', 'vip', 'shuffle', 'hint', 'extraSlot'];
+
 export const autoName = () => 'Oyuncu' + (1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
 
 export class Presence {
@@ -16,6 +19,7 @@ export class Presence {
     this.fetch = opts.fetch || ((...a) => globalThis.fetch(...a));
     this.store = opts.store || globalThis.localStorage;
     this.now = opts.now || (() => Date.now());
+    this.onGrant = opts.onGrant || null;      // (grant) => true: uygulandı ya da zaten uygulanmıştı; false: sonra yeniden dene
     this.idToken = ''; this.idExp = 0; this.timer = null; this.busy = false; this.lastAt = 0;
     try { this.cred = JSON.parse(this.store.getItem(LS_KEY)) || {}; } catch { this.cred = {}; }
   }
@@ -32,10 +36,11 @@ export class Presence {
   _run() { this._stop(); this.beat(); this.timer = setInterval(() => this.beat(), this.cfg.everyMs); }
   _stop() { clearInterval(this.timer); this.timer = null; }
 
-  async _post(url, body, headers = {}) {
+  _post(url, body, headers) { return this._req('POST', url, body, headers); }
+  async _req(method, url, body, headers = {}) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
     try {
-      const r = await this.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: ctl.signal });
+      const r = await this.fetch(url, { method, headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
       return { status: r.status, ok: r.ok, j: await r.json().catch(() => ({})) };
     } finally { clearTimeout(t); }
   }
@@ -60,6 +65,8 @@ export class Presence {
     const fields = {
       name: { stringValue: String(d.account.name || 'Oyuncu').slice(0, 20) },
       level: { integerValue: String(d.level) }, coins: { integerValue: String(d.coins) },
+      stars: { integerValue: String(Object.values(d.completed || {}).reduce((a, b) => a + (Number(b) || 0), 0)) },
+      powerups: { mapValue: { fields: Object.fromEntries(SHARED_POWERS.map((k) => [k, { integerValue: String(d.powerups?.[k] || 0) }])) } },
     };
     const stamp = (fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' });
     return { writes: [{
@@ -69,6 +76,19 @@ export class Presence {
       currentDocument: { exists: !create },
     }] };
   }
+  /** Yönetim panelinden gelen değişiklikleri al, uygula, sonra sunucudan sil. Aynı kayıt iki kez uygulanmaz (onGrant kimliği saklar). */
+  async _grants(token) {
+    if (!this.onGrant) return;
+    const root = 'https://firestore.googleapis.com/v1/', h = { authorization: 'Bearer ' + token };
+    const r = await this._req('GET', `${root}projects/${this.cfg.projectId}/databases/(default)/documents/players/${this.cred.uid}/grants?pageSize=20`, null, h);
+    if (!r.ok) return;
+    const int = (v) => (v && v.integerValue !== undefined ? Number(v.integerValue) : 0);
+    for (const doc of r.j.documents || []) {
+      const f = doc.fields || {}, pw = f.powerups?.mapValue?.fields || {};
+      const ok = this.onGrant({ id: doc.name.split('/').pop(), coins: int(f.coins), level: int(f.level), powerups: Object.fromEntries(Object.entries(pw).map(([k, v]) => [k, int(v)])) });
+      if (ok) await this._req('DELETE', root + doc.name, null, h);
+    }
+  }
   /** Tek sinyal. Başarılıysa true. */
   async beat() {
     if (!this.enabled || this.busy || this.now() - this.lastAt < this.cfg.minGapMs) return false;
@@ -76,6 +96,7 @@ export class Presence {
     try {
       const token = await this._token(); if (!token) return false;
       const url = `https://firestore.googleapis.com/v1/projects/${this.cfg.projectId}/databases/(default)/documents:commit`;
+      if (this.cred.created) { try { await this._grants(token); } catch { /* sonraki sinyalde */ } }
       const send = (create) => this._post(url, this._write(create), { authorization: 'Bearer ' + token });
       let r = await send(!this.cred.created);
       // Kayıt zaten var (ilk yanıt yolda kaybolmuş) ya da silinmiş: diğer yolla bir kez daha dene.

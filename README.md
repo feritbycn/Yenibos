@@ -160,3 +160,4 @@ Detaylar, testler ve kayıt geçişi için [YENI_MEKANIKLER_VE_REKLAM_PARK_RAPOR
 ## Oyuncu sayacı ve yönetim paneli
 - Oyun (yalnızca Android uygulaması) ilk açılışta anonim Firebase hesabı ve otomatik isim oluşturur, açıkken 2 dakikada bir sinyal gönderir (`src/presence.js`, ayar: `PRESENCE`).
 - Panel: `docs/admin/` → https://feritbycn.github.io/Yenibos/admin/ . Online = son 3 dakika. Yetki `firebase/firestore.rules` ile verilir; `ADMIN_EPOSTA` yerine gerçek adres yalnızca Firebase konsolunda yazılır.
+- Panelden jeton / seviye / güçlendirici değişikliği `players/{uid}/grants` altına yazılır; oyun bir sonraki sinyalde uygular ve siler (`Game.applyGrant`). Seviye yalnızca ana menüde uygulanır.
