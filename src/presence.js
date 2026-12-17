@@ -13,6 +13,13 @@ const ROOT = 'https://firestore.googleapis.com/v1/', IDP = 'https://identitytool
 export const SHARED_POWERS = ['call', 'vip', 'shuffle', 'hint', 'extraSlot'];
 const rand = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 export const autoName = () => 'Oyuncu' + (1000 + rand(9000));
+/** Google adını en çok 20 karaktere, mümkünse kelime ortasından kesmeden sığdırır. */
+export function fitName(s) {
+  const t = String(s || '').replace(/[<>&"\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim(); let out = '';
+  for (const w of t.split(' ')) { const n = out ? out + ' ' + w : w; if (n.length > 20) break; out = n; }
+  if (!out) for (const c of t) { if (out.length + c.length > 20) break; out += c; }
+  return out;
+}
 const fint = (v) => ({ integerValue: String(v) }), int = (v) => (v && v.integerValue !== undefined ? Number(v.integerValue) : 0);
 
 export class Presence {
@@ -135,8 +142,20 @@ export class Presence {
     this.busy = this._beat(online).catch(() => false);
     try { return await this.busy; } finally { this.busy = null; }
   }
+  /** Google ile giren oyuncuya otomatik isim yerine Google adını verir. Oyuncunun kendi yazdığı takma ada dokunmaz. */
+  async _googleName(token) {
+    const acc = this.save.data.account;
+    if (!this.signedIn || this.nameTried || (acc.name && !/^Oyuncu\d{4}$/.test(acc.name))) return;
+    const r = await this._post(IDP + 'lookup' + this._key(), { idToken: token }); if (!r.ok) return;
+    this.nameTried = true; const u = r.j.users?.[0] || {};
+    const name = fitName(u.displayName || u.providerUserInfo?.find((p) => p.displayName)?.displayName);
+    if (name) { acc.name = name; this.cred.gname = name; this._keep(); this.save.save(true); }
+  }
+  /** Çıkışta gerçek ad misafir kaydına taşınmasın. */
+  _dropName() { const acc = this.save.data.account; if (this.cred.gname && acc.name === this.cred.gname) { acc.name = autoName(); this.save.save(true); } this.nameTried = false; }
   async _beat(online) {
     const token = await this._token(); if (!token) return false;
+    try { await this._googleName(token); } catch { /* sonraki sinyalde */ }
     let got = false;
     if (this.cred.created && online) { try { got = await this._grants(token); } catch { /* sonraki sinyalde */ } }
     const level = this.save.data.level, act = this._act();
@@ -210,7 +229,7 @@ export class Presence {
   async signOut() {
     await this.beat(true, false); await this.backup();
     try { await this.google?.signOut(); } catch { /* yok say */ }
-    this._setCred({}); this.onAccount(); this.beat(true).then(() => this._listen());
+    this._dropName(); this._setCred({}); this.onAccount(); this.beat(true).then(() => this._listen());
   }
   /** Sunucudaki oyuncu kaydını, yedeği ve hesabı kalıcı siler. Telefondaki ilerleme kalır. */
   async deleteAccount() {
@@ -225,7 +244,7 @@ export class Presence {
       for (const p of ['saves/', 'players/']) { const x = await this._req('DELETE', ROOT + this._path(p + this.cred.uid), null, h); if (!x.ok) return false; }
       const x = await this._post(IDP + 'delete' + this._key(), { idToken: token }); if (!x.ok) return false;
       try { await this.google.signOut(); } catch { /* yok say */ }
-      this._setCred({}); this.onAccount(); return true;
+      this._dropName(); this._setCred({}); this.onAccount(); return true;
     } catch { return false; } finally { this.signing = false; }
   }
 }

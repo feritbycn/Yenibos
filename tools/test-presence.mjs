@@ -1,6 +1,6 @@
 // Oyuncu sayacı: sahte Firebase ile (ağ kullanmaz).
 import assert from 'node:assert/strict';
-import { Presence } from '../src/presence.js';
+import { Presence, fitName } from '../src/presence.js';
 const mk = (store = new Map(), state = {}) => {
   const db = state.db ||= new Map(); state.signups ??= 0; state.log ||= []; const clock = state.clock ||= { t: 1e6 };
   const res = (status, j) => ({ status, ok: status < 300, json: async () => j });
@@ -56,23 +56,28 @@ a.state.dead = true; const e = mk(a.store, a.state); a.clock.t += 120000; assert
     if (url.includes('signUp')) return res(200, enc('anon' + ++seq));
     if (url.includes('securetoken')) { const e = enc(b.refresh_token); return res(200, { id_token: e.idToken, refresh_token: e.refreshToken, expires_in: '3600' }); }
     if (url.includes('signInWithIdp')) { if (b.idToken) { if (cloud.google) return res(400, { error: { message: 'FEDERATED_USER_ID_ALREADY_LINKED' } }); cloud.google = uidOf(b.idToken); } return res(200, enc(cloud.google)); }
+    if (url.includes('accounts:lookup')) return res(200, { users: [{ providerUserInfo: [{ displayName: 'Ayşe  Nur <b>Karahanoğulları' }] }] });
     if (url.includes('accounts:delete')) { cloud.deleted++; cloud.google = null; return res(200, {}); }
     if (o.method === 'GET') { const [c, id] = path.split('/'); if (path.endsWith('/grants')) return res(200, {}); assert.equal(auth, id); const f = cloud[c].get(id); return f ? res(200, { fields: f }) : res(404, {}); }
     if (o.method === 'DELETE') { const [c, id] = path.split('/'); assert.equal(auth, id, 'yalnızca kendi kaydını siler'); cloud[c].delete(id); return res(200, {}); }
     assert.ok(url.endsWith('/documents:commit'), url); const w = b.writes[0], [c, id] = w.update.name.split('/documents/')[1].split('/'); assert.equal(auth, id);
     if (w.currentDocument && w.currentDocument.exists !== cloud[c].has(id)) return res(409, {}); cloud[c].set(id, w.update.fields); return res(200, {}); };
-  const phone = (level, pick) => { const store = new Map(), st = { asked: 0, restored: null }; const save = { data: { account: { name: 'Oyuncu1' }, level, coins: 5 }, save() {} };
+  const phone = (level, pick) => { const store = new Map(), st = { asked: 0, restored: null }; const save = { data: { account: { name: 'Oyuncu1234' }, level, coins: 5 }, save() {} };
     const make = () => new Presence(save, { fetch, cfg: { apiKey: 'k', projectId: 'p', webClientId: 'w', everyMs: 1e5, minGapMs: 0 }, store: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }, google: { signIn: async () => ({ idToken: 'g' }), signOut: async () => {} }, chooseSave: async () => { st.asked++; return pick(); }, restore: (j) => { st.restored = JSON.parse(j); } });
     return { save, st, make, p: make() }; };
   const A = phone(20, () => 'local'); await A.p.beat(true); const first = A.p.cred.uid;
   assert.equal((await A.p.signIn()).ok, true); assert.equal(A.p.cred.uid, first, 'misafir kaydı aynı oyuncu olarak bağlanır'); assert.equal(cloud.saves.get(first).level.integerValue, '20'); assert.equal(A.st.asked, 0);
+  await A.p.beat(true); assert.equal(A.save.data.account.name, 'Ayşe Nur'); assert.equal(cloud.players.get(first).name.stringValue, 'Ayşe Nur', 'panelde Google adı görünür');
   let choice = null; const B = phone(3, () => choice); await B.p.beat(true); const guest = B.p.cred.uid;
   assert.equal((await B.p.signIn()).reason, 'cancel'); assert.equal(B.p.cred.uid, guest); assert.equal(cloud.saves.get(first).level.integerValue, '20', 'vazgeçince yedek korunur');
   choice = 'cloud'; const r = await B.p.signIn(); assert.ok(r.restored); assert.equal(B.st.restored.level, 20); assert.equal(B.p.cred.uid, first); assert.ok(!cloud.players.has(guest), 'misafir kaydı çift kalmaz');
   B.save.data.level = 25; assert.equal(await B.p.backup(), true);
   const A2 = A.make(); assert.equal(await A2.backup(), false, 'eski telefon sormadan yeni yedeğin üzerine yazmaz'); await A2._cloudCheck(); assert.equal(A.st.asked, 1);
   const f = B.p.beat(true, true), off = B.p.beat(true, false); await f; await off; assert.equal(cloud.players.get(first).online.booleanValue, false, 'çıkış sinyali kaybolmaz');
-  assert.equal(await B.p.deleteAccount(), true); assert.ok(!cloud.players.has(first) && !cloud.saves.has(first) && cloud.deleted === 1 && !B.p.signedIn);
+  B.save.data.account.name = 'Kaptan'; B.p.nameTried = false; await B.p.beat(true); assert.equal(B.save.data.account.name, 'Kaptan', 'kendi takma adı korunur');
+  B.save.data.account.name = B.p.cred.gname;
+  assert.equal(await B.p.deleteAccount(), true); assert.match(B.save.data.account.name, /^Oyuncu\d{4}$/, 'çıkınca gerçek ad kalmaz'); assert.ok(!cloud.players.has(first) && !cloud.saves.has(first) && cloud.deleted === 1 && !B.p.signedIn);
   console.log('PASS google: link, restore, cancel keeps backup, second phone asks first, offline signal, account deletion'); }
+assert.equal(fitName('Ferit Yılmaz'), 'Ferit Yılmaz'); assert.equal(fitName('A'.repeat(30)).length, 20); assert.equal(fitName(''), '');
 let n = 0; assert.equal(await new Presence({}, { fetch: () => n++, cfg: { apiKey: '' }, store: { getItem: () => null } }).beat(), false); assert.equal(n, 0);
 console.log('PASS presence: signup, heartbeat, reopen, offline, lost reply, deleted record/account, disabled without config');
