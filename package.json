@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "levels": "node tools/gen-levels.mjs",
-    "test": "node tools/test-engine.mjs && node tools/test-balance.mjs && node tools/test-mechanics.mjs",
+    "test": "node tools/test-engine.mjs && node tools/test-balance.mjs && node tools/test-mechanics.mjs && node tools/test-mystery-cover.mjs",
     "build": "node tools/build.mjs",
     "dev": "node tools/build.mjs --watch",
     "serve": "node tools/serve.mjs",

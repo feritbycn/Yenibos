@@ -217,7 +217,7 @@ export class Game {
     if (n === 1 && tutOn && !d.tutorial.l1) this.tut.start(1);
     else this.tut.stop();
     this.maybeVipIntro();
-    const intro={6:'Kilitli otobüs: aynı numaralı açıcıyı önce çıkar.',10:'Gizemli otobüs: işaretli aracı çıkar, rengi açığa çıksın.',15:'Tünel: işaretli araç çıkınca yeni otobüs gelir.',20:'Renkli park: yalnızca aynı renkteki araç girebilir.',25:'Anahtar: aynı numaralı kilidi açmak için anahtarlı aracı çıkar.'}[n];
+    const intro={6:'Kilitli otobüs: aynı numaralı açıcıyı önce çıkar.',10:'Gizemli otobüs: işaretli aracı çıkar, branda kalkıp rengi açılsın.',15:'Tünel: işaretli araç çıkınca yeni otobüs gelir.',20:'Renkli park: yalnızca aynı renkteki araç girebilir.',25:'Anahtar: aynı numaralı kilidi açmak için anahtarlı aracı çıkar.'}[n];
     if(intro) setTimeout(()=>{if(this.phase==='play'&&this.levelN===n&&!this.ui.hasModal)this.ui.toast(intro,'good');},1800);
     setTimeout(() => this.maybeHardOffer(), 1200);
     this.save.save();
@@ -342,7 +342,7 @@ export class Game {
     } else if (r.reason === 'locked' || r.reason === 'mystery') {
       this.countMove(id); this.breakStreak(); this.sound.play('error'); this.scene.shakeBus(id);
       for(const b of r.blockers) this.scene.flashBus(b,0xffc414,0.9);
-      this.ui.toast(r.reason==='mystery'?'Gizemli otobüsü açmak için işaretli aracı çıkar.': 'Kilitli! Aynı numaralı anahtar/açıcı aracı önce çıkar.', 'bad'); this.refreshChips();
+      this.ui.toast(r.reason==='mystery'?'Brandayı açmak için aynı numaralı işaretli aracı çıkar.': 'Kilitli! Aynı numaralı anahtar/açıcı aracı önce çıkar.', 'bad'); this.refreshChips();
     } else if (r.reason === 'blocked') {
       this.countMove(id); this.breakStreak(); this.idleT = 0;                      // engele çarpmak da hamledir (yıldızı etkiler)
       this.scene.bump(id, r.blockers); for (const b of r.blockers) this.scene.flashBus(b, 0xff4d4d, 0.7); this.refreshChips();
@@ -646,7 +646,7 @@ export class Game {
     const s = this.state; const b = s.buses[id]; const d = this.save.data;
     if (!b || b.st !== 'board') return;
     if (b.vip) { this.ui.toast('VIP otobüsler dönüştürülemez.'); return; }
-    if (E.isMystery(s,b)) { this.ui.toast('Önce gizemli otobüsün rengini aç.'); return; }
+    if (E.isMystery(s,b)) { this.ui.toast('Önce gizemli otobüsün brandasını aç.'); return; }
     const colors = [...new Set(s.queue.slice(s.qi))].filter((c) => c !== b.color);
     this.ui.convertDialog({ id, colors, seats: b.seats, canGrow: !!E.canGrow(s, id), canSeat: E.canAddSeat(s, id), maxSeats: E.capOf(b.len), left: CONV_LIMIT - d.temp.conv });
   }

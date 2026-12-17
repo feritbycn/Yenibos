@@ -151,3 +151,7 @@ Testler: `npm test`, `node tools/test-server.mjs`, `node tools/e2e.mjs`, `e2e2.m
 ## Yeni mekanikler ve reklamlı park (son güncelleme)
 
 Detaylar, testler ve kayıt geçişi için [YENI_MEKANIKLER_VE_REKLAM_PARK_RAPORU.md](YENI_MEKANIKLER_VE_REKLAM_PARK_RAPORU.md).
+
+## Gizemli otobüs 3B branda
+
+[BRANDA_GIZEMLI_OTOBUS_GUNCELLEME.md](BRANDA_GIZEMLI_OTOBUS_GUNCELLEME.md)
