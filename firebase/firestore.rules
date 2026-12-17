@@ -29,6 +29,12 @@ service cloud.firestore {
     function own(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
+    // Yöneticinin oyuncuya verdiği özel takma ad: oyuncu göremez.
+    match /labels/{uid} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['text'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 30;
+    }
     match /saves/{uid} {
       allow read, delete: if own(uid);
       allow create, update: if own(uid)
