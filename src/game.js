@@ -25,6 +25,9 @@ const POWER_BAR = [
 ];
 const unlockOf = (k) => UNLOCKS[k] || 1;
 
+/** Karşılığı tek hak olan reklam yerleri. */
+const AD_GIVES = { 'offer-power': 'vip', 'color-shuffle': 'shuffle', 'extra-slot': 'extraSlot', 'call-pick': 'call', convert: 'convert', 'revive-undo': 'undo' };
+
 export class Game {
   constructor(opts = {}) {
     this.save = new Save();
@@ -502,13 +505,17 @@ export class Game {
   }
   /** Son 30 etkinliği tutar; yönetim paneline presence.js taşır. */
   track(k, p = '', v = 0) { const d = this.save.data; d.activity.push({ t: Math.round(Clock.now()), k, p, v }); if (d.activity.length > 30) d.activity.splice(0, d.activity.length - 30); }
+  /** Reklamdan kazanılan toplamlar, adBy içinde 'got-' önekiyle tutulur (got-coins, got-vip ...). */
+  adGain(kind, n) { const a = this.save.data.adBy, k = 'got-' + kind; if (n > 0) a[k] = (a[k] || 0) + n; }
   async requestAd(placement) {
     if (!this.ads.available()) { this.ui.toast('Reklam servisi hazır değil. Ödül verilmedi.', 'bad'); return false; }
     if (this.adBusy) return false;                       // çift dokunuşta ikinci reklam/ödül olmasın
     this.adBusy = true; this.adOpen = true; let r; try { r = await this.ads.showRewarded(placement); } finally { this.adOpen = false; this.adBusy = false; }
     if (!r.ok) { this.track(r.reason === 'cancelled' ? 'adskip' : 'aderr', placement); this.save.save(); this.ui.toast(r.reason === 'cancelled' ? 'Reklam tamamlanmadı, ödül verilmedi.' : 'Reklam yüklenemedi. Daha sonra tekrar dene.' + (r.error ? ` (${String(r.error).slice(0, 70)})` : ''), 'bad'); return false; }
     if (!this.ads.consume(r.token)) return false;
-    this.save.data.stats.ads++; this.save.data.adBy[placement] = (this.save.data.adBy[placement] || 0) + 1; this.track('ad', placement); this.save.save(); return true;
+    this.save.data.stats.ads++; this.save.data.adBy[placement] = (this.save.data.adBy[placement] || 0) + 1; this.track('ad', placement);
+    const g = placement.startsWith('power-') ? placement.slice(6) : AD_GIVES[placement]; if (g) this.adGain(g, 1);
+    this.save.save(); return true;
   }
   async buyCoinPack(id) {
     const pk = IAP.packs.find((x) => x.id === id); if (!pk) return false;
@@ -516,7 +523,7 @@ export class Game {
     if (r.ok) { this.ui.setCoins(this.save.data.coins, true); this.sound.play('coin'); this.ui.toast(`+${pk.coins} jeton!`, 'good'); return true; }
     this.ui.toast(r.reason === 'unavailable' ? 'Gerçek parayla satın alma bu sürümde kapalı.' : 'Satın alma tamamlanmadı, jeton verilmedi.', 'bad'); return false;
   }
-  async doubleReward(coins) { if (!(await this.requestAd('double-reward'))) return false; this.save.data.activity.at(-1).v = coins; this.skipInterstitial = true; this.addCoins(coins, false); this.sound.play('coin'); return true; }
+  async doubleReward(coins) { if (!(await this.requestAd('double-reward'))) return false; this.save.data.activity.at(-1).v = coins; this.adGain('coins', coins); this.skipInterstitial = true; this.addCoins(coins, false); this.sound.play('coin'); return true; }
 
   // günlük / görev / başarı
   canClaimDaily() { Clock.tick(); return Clock.trusted() && dayKey() > this.save.data.daily.lastClaim; }
@@ -767,7 +774,7 @@ export class Game {
       if (t.ad && !(await this.requestAd('supply-' + t.id))) return false;
       const d = this.save.data; if (d.supply.claimed[t.id] || d.supply.day !== dayKey()) return false;
       d.supply.claimed[t.id] = true; d.supply.nextAt = Clock.now() + SUPPLY.gapMs;
-      if (t.ad) d.activity.at(-1).v = t.coins; this.addCoins(t.coins, false); this.save.save(true); this.sound.play('coin'); this.ui.toast(`+${t.coins} jeton!`, 'good');
+      if (t.ad) { d.activity.at(-1).v = t.coins; this.adGain('coins', t.coins); } this.addCoins(t.coins, false); this.save.save(true); this.sound.play('coin'); this.ui.toast(`+${t.coins} jeton!`, 'good');
       return true;
     } finally { this.supplyTx = false; }
   }
@@ -795,6 +802,7 @@ export class Game {
       const seg = WHEEL.segments[idx];
       if (mode === 'free') d.wheel.free++; else d.wheel.ad++;
       d.wheel.last = seg.id; this.track('wheel', seg.power ? seg.power[0] : '', seg.coins || seg.power[1]);
+      if (mode === 'ad') this.adGain(seg.power ? seg.power[0] : 'coins', seg.coins || seg.power[1]);
       if (seg.coins) this.addCoins(seg.coins, false); if (seg.power) d.powerups[seg.power[0]] = Math.min(999, d.powerups[seg.power[0]] + seg.power[1]);
       this.save.save(true); this.renderPowerBar?.();
       return { index: idx, seg };

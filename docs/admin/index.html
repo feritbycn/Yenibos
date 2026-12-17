@@ -12,6 +12,8 @@ header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px so
 header>div{max-width:1180px;margin:auto;padding:10px 20px;display:flex;align-items:center;gap:12px}header img{width:36px;height:36px;border-radius:9px}header b{font-size:16px;margin-right:auto}
 main{max-width:1180px;margin:auto;padding:20px}
 #msg{margin:0 0 14px;color:var(--dim);font-size:13px;min-height:19px}#msg.err{color:var(--bad)}
+nav{display:flex;gap:4px}nav button{background:none;color:var(--dim);padding:0 14px}nav button[aria-pressed=true]{background:var(--up);color:var(--ink)}
+.row.ar{grid-template-columns:44px minmax(130px,1.1fr) 70px 130px minmax(150px,1.5fr) minmax(140px,1.2fr) 130px;padding-top:8px;padding-bottom:8px}.ar .rk{color:var(--dim);font-variant-numeric:tabular-nums}.ar.t3 .rk{color:var(--sun);font-weight:700}.ar .jt,.ar.h span:nth-child(4){padding-right:14px}.ar .wr{font-size:14px;color:var(--dim)}.ar .ac{font-weight:650}
 .login{max-width:340px;margin:12vh auto 0;text-align:center}.login h1{font-size:24px;margin:0 0 6px}.login p{color:var(--dim);margin:0 0 20px}.login button{width:100%}
 .top{display:grid;grid-template-columns:minmax(230px,1fr) 2.4fr;gap:14px}
 .card{background:var(--card);border-radius:16px;padding:18px 20px}
@@ -27,7 +29,7 @@ input{background:var(--card);border:1px solid var(--line);border-radius:10px;hei
 .row{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(130px,1.1fr) 80px 100px 80px 80px minmax(130px,1fr);gap:12px;align-items:center;width:100%;padding:0 20px;min-height:54px;background:none;border-radius:0;text-align:left;font-weight:400}
 .row+.row{border-top:1px solid var(--line)}button.row:hover{background:var(--up)}button.row:focus-visible{outline-offset:-2px}.row.h{min-height:42px;color:var(--dim);font-size:13px}.row b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seen{display:flex;align-items:center;gap:8px;color:var(--dim)}.seen.on{color:var(--live);font-weight:600}.date{color:var(--dim);font-size:14px}
-.empty{padding:36px 20px;text-align:center;color:var(--dim)}#more{display:block;margin:14px auto 0}
+.empty{padding:36px 20px;text-align:center;color:var(--dim)}#more,#amore{display:block;margin:14px auto 0}
 dialog{border:0;padding:0;background:var(--card);color:var(--ink);margin:0 0 0 auto;height:100dvh;max-height:none;width:min(430px,100vw);max-width:none;overflow-y:auto}dialog::backdrop{background:#05080fb0}
 .dh{position:sticky;top:0;background:var(--card);display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);z-index:1}.dh div{margin-right:auto;min-width:0}.dh h2{font-size:20px;overflow-wrap:anywhere}.dh button{width:44px;padding:0;font-size:20px}
 .db{padding:18px 20px 28px}.mini{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px}.mini strong{display:block;font-size:20px}.mini span{color:var(--dim);font-size:13px}
@@ -39,10 +41,11 @@ dialog{border:0;padding:0;background:var(--card);color:var(--ink);margin:0 0 0 a
 .pend{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:10px 0}.pend span{margin-right:auto}
 input[type=number]{appearance:textfield;-moz-appearance:textfield}input::-webkit-inner-spin-button{display:none}
 @media(max-width:820px){main{padding:16px 14px}.top{grid-template-columns:1fr}.online{flex-direction:row;align-items:center;justify-content:flex-start;gap:16px}.online span{margin:0}.online strong{font-size:56px}
-.facts{grid-template-columns:repeat(2,1fr)}.facts strong{font-size:22px}.row .adc{display:none}.tabs{overflow-x:auto;width:100%}.tabs button{flex:1 0 auto;min-height:44px}#q{width:100%}
+.facts{grid-template-columns:repeat(2,1fr)}.facts strong{font-size:22px}.row .adc{display:none}
+header>div{flex-wrap:wrap;padding:10px 14px}nav{order:3;width:100%}nav button{flex:1}.row.ar{grid-template-columns:34px 1fr auto;gap:2px 10px}.row.ar.h{display:none}.ar>*{grid-column:2}.ar .rk{grid-column:1;grid-row:1}.ar b{grid-row:1}.ar .ac{grid-column:3;grid-row:1}.ar .ac::after{content:" reklam";font-weight:400;font-size:13px}.ar .jt{grid-column:2/-1;text-align:left;font-size:14px}.ar .jt::before{content:"Reklamdan jeton: ";color:var(--dim)}.ar .wr,.ar .seen{grid-column:2/-1;font-size:13px}.ar .wr:empty{display:none}.tabs{overflow-x:auto;width:100%}.tabs button{flex:1 0 auto;min-height:44px}#q{width:100%}
 .row{grid-template-columns:1fr auto;gap:0 12px;padding:10px 16px;min-height:62px}.row.h,.row .date,.row .st{display:none}.row .lvl,.row .co{font-size:13px;color:var(--dim)}.row .lvl{grid-row:2;grid-column:1;text-align:left}.row .co{grid-row:2;grid-column:2}.row .lvl::before{content:"Seviye "}.row .co::after{content:" jeton"}.seen{font-size:14px}}
 </style></head><body>
-<header><div><img src="icon.png" alt=""><b>Bus Puzzle Yönetim</b><button id="out" hidden>Çıkış</button></div></header>
+<header><div><img src="icon.png" alt=""><b>Bus Puzzle Yönetim</b><nav id="nav" hidden><button data-v="main" aria-pressed="true">Oyuncular</button><button data-v="ads" aria-pressed="false">En çok reklam</button></nav><button id="out" hidden>Çıkış</button></div></header>
 <main>
 <div class="login" id="login" hidden><h1>Yönetim paneli</h1><p>Yönetici hesabınla gir.</p><button id="in" class="main">Google ile gir</button></div>
 <p id="msg" role="status">Yükleniyor…</p>
@@ -54,16 +57,21 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input::-webkit
 <div><strong id="d7">–</strong><span>Son 7 gün aktif</span></div><div><strong id="d30">–</strong><span>Son 30 gün aktif</span></div><div><strong id="all">–</strong><span>Toplam oyuncu</span></div><div><strong id="ads">–</strong><span>İzlenen ödüllü reklam</span></div><div><strong id="adp">–</strong><span>Oyuncu başına reklam</span></div></section></div>
 <section class="card lv"><h2>Oyuncular kaçıncı seviyede</h2><div class="bars" id="bars"></div></section>
 <div class="bar"><h2>Oyuncular</h2><input id="q" type="search" placeholder="Ad veya numara ara" aria-label="Oyuncu ara" maxlength="20">
-<div class="tabs" id="tabs"><button data-s="lastSeen" aria-pressed="true">Son aktif</button><button data-s="level" aria-pressed="false">Seviye</button><button data-s="coins" aria-pressed="false">Jeton</button><button data-s="ads" aria-pressed="false">Reklam</button><button data-s="created" aria-pressed="false">En yeni</button></div></div>
+<div class="tabs" id="tabs"><button data-s="lastSeen" aria-pressed="true">Son aktif</button><button data-s="level" aria-pressed="false">Seviye</button><button data-s="coins" aria-pressed="false">Jeton</button><button data-s="created" aria-pressed="false">En yeni</button></div></div>
 <div class="list"><div class="row h"><span>Oyuncu</span><span>Son aktif</span><span class="num">Seviye</span><span class="num">Jeton</span><span class="num">Yıldız</span><span class="num">Reklam</span><span>İlk giriş</span></div><div id="rows"></div></div>
 <button id="more" hidden>Daha fazla göster</button>
-</div></main>
+</div>
+<div id="adview" hidden>
+<section class="card facts af"><div><strong id="a1">–</strong><span>İzlenen ödüllü reklam</span></div><div><strong id="a2">–</strong><span>Reklamdan dağıtılan jeton</span></div><div><strong id="a3">–</strong><span>Reklam izleyen oyuncu</span></div><div><strong id="a4">–</strong><span>İzleyen başına reklam</span></div></section>
+<div class="bar"><h2>En çok reklam izleyenler</h2></div>
+<div class="list"><div class="row ar h"><span>Sıra</span><span>Oyuncu</span><span class="num">Reklam</span><span class="num">Kazandığı jeton</span><span>Kazandığı haklar</span><span>En çok ne için izledi</span><span>Son aktif</span></div><div id="arows"></div></div>
+<button id="amore" hidden>Daha fazla göster</button></div></main>
 <dialog id="dlg" aria-labelledby="dn"><div class="dh"><div><h2 id="dn"></h2><span class="seen" id="ds"></span></div><button id="dx" aria-label="Kapat">×</button></div>
 <div class="db"><div class="mini" id="mini"></div><h2>Düzenle</h2><p class="note" id="dnote"></p><div id="eds"></div><button id="send" class="main" disabled>Gönder</button><p class="note" id="dmsg" role="status"></p><div id="pends"></div><h2 class="lh">İzlediği reklamlar</h2><p class="note" id="adsum"></p><div id="adby"></div><h2 class="lh">Son 30 hareket</h2><p class="note" id="lognote"></p><div id="log"></div></div></dialog>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
-import { getFirestore, collection, doc, query, where, orderBy, limit, onSnapshot, getCountFromServer, getAggregateFromServer, sum, addDoc, deleteDoc, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+import { getFirestore, collection, doc, query, where, orderBy, limit, onSnapshot, getCountFromServer, getAggregateFromServer, sum, addDoc, deleteDoc, serverTimestamp, Timestamp, FieldPath } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 const $ = (id) => document.getElementById(id), MIN = 60000, DAY = 86400000, ONLINE = 3 * MIN;
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -104,7 +112,7 @@ function listQuery() {
   return q ? query(col, where('name', '>=', q), where('name', '<=', q + '\uf8ff'), orderBy('name'), limit(max)) : query(col, orderBy(sort, 'desc'), limit(max));
 }
 const fail = (e) => {
-  if (e.code === 'permission-denied') { stop(); $('panel').hidden = true; say('Bu hesabın yetkisi yok: ' + auth.currentUser?.email, true); }
+  if (e.code === 'permission-denied') { stop(); $('panel').hidden = $('adview').hidden = $('nav').hidden = true; say('Bu hesabın yetkisi yok: ' + auth.currentUser?.email, true); }
   else say('Bağlantı kesildi (' + (e.code || e.message) + '). Sayfayı yenile.', true);
 };
 // ------------------------------------------------ canlı liste
@@ -126,7 +134,7 @@ function watchList() {
     const els = ps.map(rowFor);
     if (!els.length) box.replaceChildren(el('div', $('q').value.trim() ? 'Bu adla oyuncu bulunamadı. Büyük/küçük harfe dikkat et.' : 'Henüz oyuncu yok. Yeni sürümü açan ilk kişi burada görünecek.', 'empty'));
     else if (els.length !== box.children.length || els.some((e, i) => box.children[i] !== e)) { const f = document.activeElement; box.replaceChildren(...els); if (els.includes(f)) f.focus(); }
-    $('more').hidden = ps.length < max; $('panel').hidden = false; say('');
+    $('more').hidden = ps.length < max; $('panel').hidden = view !== 'main'; $('nav').hidden = false; say('');
     const c = cur && ps.find((p) => p.id === cur.id); if (c) live1(c);
   }, fail);
 }
@@ -135,7 +143,7 @@ const live = new Map();
 function tick() {
   const now = Date.now(); let on = 0, h1 = 0;
   for (const [id, p] of live) { if (now - ms(p.lastSeen) > 60 * MIN) { live.delete(id); continue; } h1++; if (isOn(p)) on++; }
-  $('on').textContent = num(on); $('h1').textContent = num(h1); rowsById.forEach(paint); if (cur) seen($('ds'), cur);
+  $('on').textContent = num(on); $('h1').textContent = num(h1); rowsById.forEach(paint); adRows.forEach(paint); if (cur) seen($('ds'), cur);
   if (now - statAt > 5 * MIN) wantStats();
 }
 function watchLive() {
@@ -148,8 +156,8 @@ function watchLive() {
 }
 // Toplamlar sunucuda sayılır: değişiklik olunca hemen, en sık 10 saniyede bir.
 function wantStats() { if (statT) return; statT = setTimeout(async () => { statT = null; statAt = Date.now(); try { await loadStats(); } catch (e) { fail(e); } }, Math.max(300, statAt + 10000 - Date.now())); }
-function stop() { clearInterval(timer); clearTimeout(statT); statT = null; statAt = 0; unList?.(); unLive?.(); unPend?.(); unList = unLive = unPend = null; live.clear(); rowsById.clear(); }
-function start() { stop(); if (!auth.currentUser) return; watchLive(); watchList(); wantStats(); timer = setInterval(tick, 5000); }
+function stop() { clearInterval(timer); clearTimeout(statT); statT = null; statAt = 0; clearTimeout(adT); unList?.(); unLive?.(); unPend?.(); unAds?.(); unList = unLive = unPend = unAds = null; live.clear(); rowsById.clear(); }
+function start() { stop(); if (!auth.currentUser) return; watchLive(); watchList(); wantStats(); show(location.hash === '#reklam' ? 'ads' : 'main'); $('panel').hidden = true; timer = setInterval(tick, 5000); }
 async function loadStats() {
   const now = Date.now(), t0 = today();
   const keys = ['d1', 'nw', 'd7', 'd30', 'all'];
@@ -163,6 +171,39 @@ async function loadStats() {
   const top = Math.max(1, ...b);
   $('bars').replaceChildren(...b.flatMap((n, i) => { const [lo, hi] = BANDS[i], w = el('div'), f = el('i', null, n ? '' : 'z'); f.style.width = n / top * 100 + '%'; w.append(f); return [el('span', hi > 1e5 ? lo + '+' : lo + '–' + hi, 'k'), w, el('span', num(n) + ' kişi', 'num')]; }));
 }
+// ------------------------------------------------ en çok reklam izleyenler
+let view = 'main', unAds = null, amax = 50, adT = null; const adRows = [];
+const got = (p) => Object.entries(p.adBy || {}).filter(([k, v]) => k.startsWith('got-') && int(v) > 0).map(([k, v]) => [k.slice(4), int(v)]);
+/** Ödül adına göre izlenme: [[ad, adet], ...] çoktan aza. */
+function byReward(p) { const m = new Map(); for (const [k, v] of Object.entries(p.adBy || {})) { if (k.startsWith('got-') || int(v) <= 0) continue; const l = gain(k, 0); m.set(l, (m.get(l) || 0) + int(v)); } return [...m].sort((a, b) => b[1] - a[1]); }
+const rights = (p) => got(p).filter(([k]) => k !== 'coins').sort((a, b) => b[1] - a[1]).map(([k, v]) => num(v) + ' ' + (PW[k] || k)).join(', ');
+const adCoins = (p) => p.adBy?.['got-coins'];
+function watchAds() {
+  unAds?.();
+  unAds = onSnapshot(query(col, where('ads', '>', 0), orderBy('ads', 'desc'), limit(amax)), (snap) => {
+    const ps = snap.docs.map((s) => ({ id: s.id, ...s.data() })).filter((p) => p.lastSeen); adRows.length = 0;
+    const focus = document.activeElement?.dataset?.id;
+    $('arows').replaceChildren(...(ps.length ? ps.map((p, i) => {
+      const b = el('button', null, 'row ar' + (i < 3 ? ' t3' : '')), s = seen(el('span'), p), top = byReward(p)[0]; b.dataset.id = p.id; adRows.push({ seen: s, p });
+      b.append(el('span', i + 1 + '.', 'rk'), el('b', p.name), el('span', num(p.ads), 'num ac'), el('span', adCoins(p) == null ? '0' : num(adCoins(p)), 'num jt'), el('span', rights(p), 'wr'), el('span', top ? `${top[0]} (${num(top[1])} kez)` : '', 'wr'), s); b.onclick = () => open(p); return b;
+    }) : [el('div', 'Henüz ödüllü reklam izleyen yok. Yeni sürümde reklam izleyen ilk oyuncu burada görünecek.', 'empty')]));
+    if (focus) $('arows').querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();
+    $('amore').hidden = ps.length < amax; const c = cur && ps.find((p) => p.id === cur.id); if (c) live1(c);
+    clearTimeout(adT); adT = setTimeout(adTotals, 400);
+  }, fail);
+}
+async function adTotals() {
+  try {
+    const [s, c, n] = await Promise.all([getAggregateFromServer(col, { n: sum('ads') }), getAggregateFromServer(col, { c: sum(new FieldPath('adBy', 'got-coins')) }), count(where('ads', '>', 0))]);
+    const d = s.data(); $('a1').textContent = num(d.n); $('a2').textContent = num(c.data().c); $('a3').textContent = num(n); $('a4').textContent = n ? (int(d.n) / n).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) : '0';
+  } catch (e) { fail(e); }
+}
+function show(v) {
+  view = v; [...$('nav').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === v)); $('adview').hidden = v !== 'ads'; $('panel').hidden = v !== 'main';
+  if (v === 'ads') { if (!unAds) watchAds(); } else { unAds?.(); unAds = null; } scrollTo(0, 0);
+}
+$('nav').onclick = (e) => { const b = e.target.closest('button'); if (b) { try { history.replaceState(null, '', b.dataset.v === 'ads' ? '#reklam' : location.pathname); } catch { /* yok say */ } show(b.dataset.v); } };
+$('amore').onclick = () => { amax += 50; watchAds(); };
 // ------------------------------------------------ oyuncu penceresi
 const fields = () => [['coins', 'Jeton', cur.coins, 100], ['level', 'Seviye', cur.level, 1], ...Object.entries(POW).map(([k, n]) => [k, n, cur.powerups?.[k], 1])];
 const LIMIT = (k) => k === 'coins' ? 1e9 : k === 'level' ? 1e5 : 999;
@@ -170,10 +211,10 @@ function head() {
   $('dn').textContent = cur.name; seen($('ds'), cur);
   $('mini').replaceChildren(...[['Seviye', num(cur.level)], ['Jeton', num(cur.coins)], ['Yıldız', cur.stars == null ? '–' : num(cur.stars)]].map(([k, v]) => { const d = el('div'); d.append(el('strong', v), el('span', k)); return d; }));
   const log = Array.isArray(cur.log) ? cur.log.filter((e) => e && typeof e === 'object') : [], t0 = today(), td = log.filter((e) => e.k === 'ad' && int(e.t) >= t0).length;
-  $('adsum').textContent = cur.ads == null ? 'Bu bilgi, oyuncu yeni sürümü yükleyince görünür.' : `Toplam ${num(cur.ads)} ödüllü reklam izlemiş` + (td ? `, ${log.length >= 30 && int(log[0].t) >= t0 ? 'en az ' : ''}${td} tanesi bugün.` : '.');
+  $('adsum').textContent = cur.ads == null ? 'Bu bilgi, oyuncu yeni sürümü yükleyince görünür.' : `Toplam ${num(cur.ads)} ödüllü reklam izlemiş` + (td ? `, ${log.length >= 30 && int(log[0].t) >= t0 ? 'en az ' : ''}${td} tanesi bugün.` : '.') + (got(cur).length ? ` Kazandığı: ${[int(adCoins(cur)) ? num(adCoins(cur)) + ' jeton' : '', rights(cur)].filter(Boolean).join(', ')}.` : '');
   $('lognote').textContent = log.length ? '' : 'Henüz hareket yok.'; $('lognote').hidden = !!log.length;
   const by = new Map(); let known = 0;
-  for (const [k, v] of Object.entries(cur.adBy || {})) { const n = int(v), l = gain(k, 0); if (n > 0) { by.set(l, (by.get(l) || 0) + n); known += n; } }
+  for (const [k, v] of Object.entries(cur.adBy || {})) { if (k.startsWith('got-')) continue; const n = int(v), l = gain(k, 0); if (n > 0) { by.set(l, (by.get(l) || 0) + n); known += n; } }
   if (cur.adBy && int(cur.ads) > known) by.set('Daha önce izlenen (ödülü kaydedilmemiş)', int(cur.ads) - known);
   const top = Math.max(1, ...by.values());
   $('adby').replaceChildren(...[...by].sort((a, b) => b[1] - a[1]).map(([l, n]) => { const r = el('div', null, 'ab'), w = el('div'), f = el('i'); f.style.width = n / top * 100 + '%'; w.append(f); r.append(el('span', l), el('b', num(n) + ' kez'), w); return r; }));
@@ -231,7 +272,7 @@ $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) retur
 let qt; $('q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { max = 50; watchList(); }, 400); };
 $('more').onclick = () => { max += 50; watchList(); };
 onAuthStateChanged(auth, (u) => {
-  stop(); $('login').hidden = !!u; $('out').hidden = !u; $('panel').hidden = true; $('rows').replaceChildren(); if ($('dlg').open) $('dlg').close(); say(u ? 'Yükleniyor…' : '');
+  stop(); $('login').hidden = !!u; $('out').hidden = !u; $('panel').hidden = $('adview').hidden = $('nav').hidden = true; $('rows').replaceChildren(); if ($('dlg').open) $('dlg').close(); say(u ? 'Yükleniyor…' : '');
   if (u) start();
 });
 // Uzun süre arka planda kalan sekme ücretsiz kotayı tüketmesin; geri dönünce hemen güncellenir.
