@@ -7,6 +7,7 @@ import { SLOTS_TOTAL, QUEUE_WINDOW } from './config.js';
  * order: bus id sırası (hamleler). useVip=false ise VIP araçlar yalnızca engel olarak kalır.
  */
 export function solve(state, { useVip = false, maxNodes = 400000 } = {}) {
+  if (state.mechanics || state.slotColors?.some(c=>c!=null) || state.buses.some(b=>b.st==='tunnel'||b.lockAfter!=null||b.mysteryAfter!=null||b.keyAfter!=null)) return solveSpecial(state,{useVip,maxNodes});
   const s = clone(state);
   const cands = s.buses.filter((b) => b.st === 'board' && (useVip || !b.vip));
   const idx = new Map(cands.map((b, i) => [b.id, i]));
@@ -33,8 +34,8 @@ export function solve(state, { useVip = false, maxNodes = 400000 } = {}) {
 
   function key(mask, q, slots, vip) {
     let k = mask + '|' + q.join('') + '|';
-    for (let i = 0; i < SLOTS_TOTAL; i++) k += slots[i] ? slots[i].c * 20 + slots[i].b + ',' : '-,';
-    if (vip) k += 'v' + vip.c + ':' + vip.b;
+    for (let i = 0; i < SLOTS_TOTAL; i++) k += slots[i] ? slots[i].c + ':' + slots[i].b + ':' + slots[i].s + ',' : '-,';
+    if (vip) k += 'v' + vip.c + ':' + vip.b + ':' + vip.s;
     return k;
   }
   /** Motorla birebir aynı kural: kapıdaki ilk W yolcudan (önce en öndeki, sonra en düşük park yeri) biri biner; hiçbiri binemezse VIP en öndekini alır. */
@@ -97,6 +98,30 @@ export function solve(state, { useVip = false, maxNodes = 400000 } = {}) {
   const r0 = settleSim(s.queue.slice(s.qi), slots0, vipInit ? { ...vipInit } : null);
   const ok = rec(0, r0.q, slots0, r0.vip);
   return { solved: ok, order: ok ? order.slice() : [], nodes, aborted };
+}
+
+// Mechanics-aware search uses the actual engine (including reserved tunnel cells and colored parking).
+function solveSpecial(state,{useVip,maxNodes}) {
+  const initial=clone(state); settle(initial);
+  const tryWitness=clone(initial), witness=[];
+  for (const id of initial.witness || []) {
+    const b=tryWitness.buses[id];
+    if (!b || b.st==='gone'||b.st==='parked') continue;
+    if ((!useVip&&b.vip)||!tap(tryWitness,id).ok) break;
+    witness.push(id); settle(tryWitness);
+  }
+  if (evaluate(tryWitness).status==='won') return {solved:true,order:witness,nodes:1,aborted:false};
+  const failed=new Set(), order=[]; let nodes=0,aborted=false;
+  function dfs(s) {
+    if (evaluate(s).status==='won') return true;
+    if (++nodes>maxNodes) {aborted=true;return false;}
+    const key=JSON.stringify([s.queue.slice(s.qi),s.buses.map(b=>[b.st,b.slot,b.boarded,b.released]),s.moveLimit==null?0:s.moves]);
+    if(failed.has(key))return false;
+    const options=movableBuses(s).filter(b=>useVip||!b.vip).map(b=>{const next=clone(s);tap(next,b.id);settle(next);return {id:b.id,next};}).sort((a,b)=>b.next.qi-a.next.qi);
+    for(const opt of options){order.push(opt.id);if(dfs(opt.next))return true;order.pop();if(aborted)return false;}
+    failed.add(key);return false;
+  }
+  const solved=dfs(initial);return {solved,order:solved?order.slice():[],nodes,aborted};
 }
 
 /** Rastgele (akıllı olmayan) oyuncu simülasyonu: kazanma oranı = zorluk ölçüsü. */

@@ -16,7 +16,8 @@ export function seatsOf(len, vip) { return vip ? VIP_SEATS : capOf(len); }
 export function makeState(stage, opts = {}) {
   const buses = stage.buses.map((b, i) => ({
     id: i, color: b.v ? VIP_COLOR : b.c, len: b.l, dir: b.d, x: b.x, y: b.y, x0: b.x, y0: b.y,
-    vip: !!b.v, seats: b.s ?? seatsOf(b.l, b.v), boarded: 0, st: 'board', slot: -1, arrived: false,
+    vip: !!b.v, seats: b.s ?? seatsOf(b.l, b.v), boarded: 0, st: b.tunnelAfter != null ? 'tunnel' : 'board', slot: -1, arrived: false, released: false,
+    lockAfter: b.lockAfter ?? null, mysteryAfter: b.mysteryAfter ?? null, tunnelAfter: b.tunnelAfter ?? null, keyAfter: b.keyAfter ?? null,
   }));
   const open = opts.slotsOpen ?? SLOTS_BASE;
   const slotOpen = [];
@@ -24,9 +25,10 @@ export function makeState(stage, opts = {}) {
   return {
     w: stage.w, h: stage.h, buses,
     queue: stage.queue.slice(), qi: 0,
+    slotColors: Array.from({length:SLOTS_TOTAL}, (_,i)=>stage.slotColors?.[i] ?? null), witness: stage.par?.slice() ?? [], mechanics: !!stage.mechanics,
     slotOpen, slots: new Array(SLOTS_TOTAL).fill(null), vipSlot: null,
     moves: 0, moveLimit: opts.moveLimit ?? null,
-    boardedTotal: 0, win: opts.window ?? QUEUE_WINDOW,
+    boardedTotal: 0, win: opts.window ?? stage.boardingWindow ?? QUEUE_WINDOW,
   };
 }
 
@@ -64,7 +66,7 @@ export function pathCells(s, b) {
 export function occupancy(s, exceptId = -1) {
   const m = new Map();
   for (const b of s.buses) {
-    if (b.st !== 'board' || b.id === exceptId) continue;
+    if ((b.st !== 'board' && b.st !== 'tunnel') || b.id === exceptId) continue;
     for (const [x, y] of cellsOf(b)) m.set(x + ',' + y, b.id);
   }
   return m;
@@ -81,11 +83,18 @@ export function blockers(s, b) {
   return [...set];
 }
 
-export function isFree(s, b) { return b.st === 'board' && blockers(s, b).length === 0; }
+export function mechanicBlockers(s,b) { return [...new Set([b.lockAfter,b.keyAfter].filter(id=>id != null && !s.buses[id]?.released))]; }
+export function isMystery(s,b) { return b.st === 'board' && b.mysteryAfter != null && !s.buses[b.mysteryAfter]?.released; }
+export function isFree(s, b) { return b.st === 'board' && blockers(s, b).length === 0 && mechanicBlockers(s,b).length === 0 && !isMystery(s,b); }
+function releaseBus(s,b) {
+  b.released = true;
+  for (const t of s.buses) if (t.st === 'tunnel' && s.buses[t.tunnelAfter]?.released) t.st = 'board';
+}
 
 export function slotFor(s, b) {
   if (b.vip) return s.vipSlot === null ? 'V' : -1;
-  for (let i = 0; i < SLOTS_TOTAL; i++) if (s.slotOpen[i] && s.slots[i] === null) return i;
+  for (let i = 0; i < SLOTS_TOTAL; i++) if (s.slotOpen[i] && s.slots[i] === null && s.slotColors?.[i] === b.color) return i;
+  for (let i = 0; i < SLOTS_TOTAL; i++) if (s.slotOpen[i] && s.slots[i] === null && s.slotColors?.[i] == null) return i;
   return -1;
 }
 
@@ -100,6 +109,9 @@ export function tap(s, id) {
   const b = s.buses[id];
   if (!b || b.st !== 'board') return { ok: false, reason: 'invalid' };
   if (s.moveLimit !== null && s.moves >= s.moveLimit) return { ok: false, reason: 'limit' };
+  const ml = mechanicBlockers(s,b);
+  if (ml.length) return {ok:false,reason:'locked',blockers:ml};
+  if (isMystery(s,b)) return {ok:false,reason:'mystery',blockers:[b.mysteryAfter]};
   const bl = blockers(s, b);
   if (bl.length) {
     if (s.moveLimit !== null) s.moves++;           // limitli seviyelerde hatalı dokunuş da hak yer
@@ -109,7 +121,7 @@ export function tap(s, id) {
   if (slot === -1) return { ok: false, reason: b.vip ? 'vipfull' : 'noslot' };
   b.st = 'parked'; b.slot = slot; b.arrived = false;
   if (slot === 'V') s.vipSlot = b.id; else s.slots[slot] = b.id;
-  s.moves++;
+  releaseBus(s,b); s.moves++;
   return { ok: true, slot };
 }
 
@@ -177,7 +189,7 @@ export function settle(s) {
 
 export function movableBuses(s) {
   const out = [];
-  for (const b of s.buses) if (b.st === 'board' && blockers(s, b).length === 0 && slotFor(s, b) !== -1) out.push(b);
+  for (const b of s.buses) if (isFree(s,b) && slotFor(s, b) !== -1) out.push(b);
   return out;
 }
 
@@ -189,7 +201,7 @@ export function evaluate(s) {
   if (limitHit) return { status: 'lost', reason: 'moves' };
   if (mv.length === 0) {
     const anyOnBoard = s.buses.some((b) => b.st === 'board');
-    const freeBlocked = s.buses.some((b) => b.st === 'board' && blockers(s, b).length === 0);
+    const freeBlocked = s.buses.some((b) => isFree(s,b));
     return { status: 'lost', reason: freeBlocked || !anyOnBoard ? 'noslot' : 'stuck' };
   }
   return { status: 'playing' };
@@ -229,7 +241,7 @@ export function callMatching(s) {
   if (slot === -1) return { ok: false, reason: 'noslot' };
   best.st = 'parked'; best.slot = slot; best.arrived = false;
   s.slots[slot] = best.id;
-  s.moves++;
+  releaseBus(s,best); s.moves++;
   return { ok: true, id: best.id, slot };
 }
 
@@ -241,7 +253,7 @@ export function callBus(s, id) {
   if (slot === -1) return { ok: false, reason: 'noslot' };
   b.st = 'parked'; b.slot = slot; b.arrived = false;
   s.slots[slot] = b.id;
-  s.moves++;
+  releaseBus(s,b); s.moves++;
   return { ok: true, id: b.id, slot };
 }
 
@@ -250,9 +262,9 @@ export function vipSend(s, id) {
   const b = s.buses[id];
   if (!b || b.st !== 'board' || b.vip) return { ok: false, reason: 'invalid' };
   if (s.vipSlot !== null) return { ok: false, reason: 'vipfull' };
-  const blocked = blockers(s, b).length > 0;
+  const blocked = !isFree(s,b);
   b.st = 'parked'; b.slot = 'V'; b.arrived = false; s.vipSlot = b.id;
-  s.moves++;
+  releaseBus(s,b); s.moves++;
   return { ok: true, id: b.id, blocked };
 }
 
@@ -301,7 +313,8 @@ export function passengersLeft(s) { return s.queue.length - s.qi; }
 export function colorShuffleMap(s, rng, palette = 7) {
   const used = new Set();
   for (let i = s.qi; i < s.queue.length; i++) used.add(s.queue[i]);
-  for (const b of s.buses) if ((b.st === 'board' || b.st === 'parked') && b.color !== VIP_COLOR) used.add(b.color);
+  for (const b of s.buses) if ((b.st === 'board' || b.st === 'parked' || b.st === 'tunnel') && b.color !== VIP_COLOR) used.add(b.color);
+  for (const c of s.slotColors || []) if (c != null) used.add(c);
   const from = [...used].sort((a, b) => a - b);
   if (from.length < 2 && palette <= from.length) return null;
   const all = Array.from({ length: palette }, (_, i) => i);
@@ -317,6 +330,7 @@ export function colorShuffleMap(s, rng, palette = 7) {
   return null;
 }
 export function applyColorMap(s, map) {
+  if (s.slotColors) s.slotColors = s.slotColors.map(c=>c != null && map[c] !== undefined ? map[c] : c);
   for (let i = s.qi; i < s.queue.length; i++) if (map[s.queue[i]] !== undefined) s.queue[i] = map[s.queue[i]];
-  for (const b of s.buses) if ((b.st === 'board' || b.st === 'parked') && map[b.color] !== undefined) b.color = map[b.color];
+  for (const b of s.buses) if ((b.st === 'board' || b.st === 'parked' || b.st === 'tunnel') && map[b.color] !== undefined) b.color = map[b.color];
 }

@@ -109,7 +109,7 @@ export class UI {
         <button class="small-btn" data-act="settings" aria-label="Ayarlar">${ico('gear', 26)}</button>
       </div>
       <div class="logo"><b>BUS PUZZLE</b><i>DELUXE</i><br><small>3D</small></div>
-      <div class="menu-mid"><button class="play-btn" data-act="play"><b>OYNA</b><small>Seviye ${d.level} · ${diffLabel(lvl.difficulty)}</small></button></div>
+      <div class="menu-mid"><button class="play-btn" data-act="play"><b>OYNA</b><small>Seviye ${d.level} · ${lvl.special ? "Meydan okuma" : diffLabel(lvl.difficulty)}</small></button></div>
       <div class="menu-nav">
         <button class="nav-btn shop" data-act="shop">${ico('shop', 28)}Mağaza</button>
         <button class="nav-btn coll" data-act="collection">${ico('bus', 28)}Koleksiyon</button>
@@ -462,17 +462,17 @@ export class UI {
     this.onAct(c, {
       restart: () => { c.close(); G.restart(); }, menu: () => { c.close(); G.goMenu(); },
       vip: () => { c.close(); G.vipRescue(); },
-      slotAd: async () => { if (await G.unlockSlot('ad')) { c.close(); G.reviveAfter(true); } },
+      slotAd: async () => { if (await G.unlockSlot('ad')) { c.close(); G.reviveAfter(); } },
       undo: async () => { if (await G.reviveUndo()) { c.close(); G.reviveAfter(); } },
     });
   }
 
   // ---------------------------------------------------------------- oyun içi teklifler
   slotOffer(onDone) {
-    const G = this.G; const d = G.save.data; const permN = d.perm.slots; const adOk = ADS.mode !== 'off';
+    const G = this.G; const d = G.save.data; const permN = d.perm.slots; const adOk = ADS.mode !== 'off' && G.canAdSlot();
     const c = this.modal({
       title: 'Ekstra Park Yeri', head: 'blue', onClose: onDone,
-      body: `<div style="display:flex;justify-content:center;align-items:center;gap:14px;margin:4px 0 10px"><div style="width:44px;height:44px;border-radius:12px;background:#2f6bff;color:#fff;font:900 28px/44px inherit;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.25)">P</div><div style="width:46px;height:84px;border-radius:12px;border:4px dashed #8b97b8;background:#aab4cc"></div><b style="font-size:38px;color:#ffb800;text-shadow:0 2px 0 rgba(0,0,0,.2)">+1</b></div><p style="text-align:center;font-weight:900;margin:0">Oynamaya devam etmek için +1 park yeri al!<br><small style="color:#58649a">Sadece bu seviye için geçerli</small></p>`,
+      body: `<div style="display:flex;justify-content:center;align-items:center;gap:14px;margin:4px 0 10px"><div style="width:44px;height:44px;border-radius:12px;background:#2f6bff;color:#fff;font:900 28px/44px inherit;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.25)">P</div><div style="width:46px;height:84px;border-radius:12px;border:4px dashed #8b97b8;background:#aab4cc"></div><b style="font-size:38px;color:#ffb800;text-shadow:0 2px 0 rgba(0,0,0,.2)">+1</b></div><p style="text-align:center;font-weight:900;margin:0">Oynamaya devam etmek için +1 park yeri al!<br><small style="color:#58649a">Reklamlı alan bu bölümde geçerli; oyunu yeniden açınca kapanır.<br>Kalan reklam hakkı: ${G.adSlotsLeft()}/3</small></p>`,
       foot: `<div style="display:flex;gap:10px;width:100%"><button class="btn orange" style="flex:1" data-act="coin">${ico('coin', 24)} ${PRICES.extraSlot}</button>${adOk ? `<button class="btn green" style="flex:1" data-act="ad">${ico('ad', 24)} ÜCRETSİZ</button>` : ''}</div>
         ${d.powerups.extraSlot > 0 ? `<button class="btn blue" data-act="item">${ico('plus', 20)} Envanterden kullan (${d.powerups.extraSlot})</button>` : ''}
         ${permN < 3 ? `<button class="btn purple" data-act="perm">${ico('vip', 20)} Kalıcı Premium alan · ${PRICES.permSlot[permN]} <small>(${permN + 1}/3)</small></button>` : ''}`,

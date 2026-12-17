@@ -136,3 +136,18 @@ Testler: `npm test`, `node tools/test-server.mjs`, `node tools/e2e.mjs`, `e2e2.m
 - **debug APK** Google'ın test reklam birimlerini kullanır (`android/app/src/debug/assets/public/adenv.json`); **release APK/AAB** gerçek birimleri kullanır. Kendi release reklamına tıklama: hesabın kapanmasına yol açabilir.
 - Ödül yalnızca AdMob "ödül kazanıldı" olayı gelirse verilir; kapatma/yükleme hatasında verilmez.
 - **Gerçek cihazda test EDİLMEDİ.** Yeni AdMob hesabında ilk saatlerde/günlerde reklam dolmayabilir (hata → ödül yok).
+
+
+## Zorluk dengesi güncellemesi
+- 1–3 öğretici seviyeler korunur. 4. seviyeden başlayarak araç sayısı yükselir. 21+ seviyeler 2 veya 3 aşamaya ayrılır; tek aşamada en fazla 22 araç. 101+ deterministik olarak üretilir.
+- Her 5. bölüm meydan okuma: daha az park yeri ve/veya daha dar yolcu penceresi. 11+ bölümlerde normal kapıdaki 2 yolcu; 25 ve sonraki 5'in katlarında kapıda 1 yolcu. VIP kuyruğun tamamından kendi rengini toplama kuralını korur.
+- VIP 5. seviyede açılır. Var olan stok, reklamla kazanım, 100 jeton bedeli ve tam kuyruk davranışı değişmedi.
+- Eski kayıtlardaki seviye, jeton, güçlendirici, özelleştirme ve kalıcı park hakları silinmez.
+- Her aşamada temel park alanları ve gerçek yolcu penceresi ile bir geçerli çözüm motor üzerinde tekrar oynatılır. Adaylar basit strateji simülasyonuyla değerlendirilir; bu sonuç gerçek oyuncu istatistiği değildir.
+- Başarısız geçiş reklamı sayaç sıfırlamaz; kayıp ekranındaki ödüllü ek park yeri ve geri alma aynı mevcut 3 devam hakkını kullanır. VIP ödeme sistemi değişmez.
+- `npm run levels` sabit öğretici seviyelerini de koruyarak 100 bölümü yeniden üretir. `npm test` hem önceki motor testlerini hem yeni denge testlerini çalıştırır.
+- Web paketi `npm run build` ile üretilmiştir. Android APK/AAB derlemesi için mevcut GitHub Actions iş akışını kullanın; Play Store güncellemesi için mevcut imza anahtarı ve halihazırda mağazada olan sürümden büyük versionCode kullanılması gerekir.
+
+## Yeni mekanikler ve reklamlı park (son güncelleme)
+
+Detaylar, testler ve kayıt geçişi için [YENI_MEKANIKLER_VE_REKLAM_PARK_RAPORU.md](YENI_MEKANIKLER_VE_REKLAM_PARK_RAPORU.md).

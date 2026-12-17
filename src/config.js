@@ -48,7 +48,7 @@ export const PRICES = {
 };
 export const CONV_LIMIT = 3;   // seviye başına otobüs değiştirme/koltuk ekleme hakkı
 /** Oyun içi güçlendirmelerin açılma seviyesi (bu seviyeye gelince açılır ve tanıtılır). Listede olmayan = baştan açık. */
-export const UNLOCKS = { call: 3, vipcall: 6, shuffle: 8 };
+export const UNLOCKS = { call: 3, vipcall: 5, shuffle: 8 };
 export const POWERUPS = ['extraSlot', 'undo', 'hint', 'recall', 'call', 'convert', 'moves', 'time', 'vip', 'shuffle'];
 /** Jetonla alınan paketler (gerçek para değil). */
 export const PACKS = [

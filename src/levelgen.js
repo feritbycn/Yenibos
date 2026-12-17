@@ -21,7 +21,7 @@ function genBuses(rng, p) {
 
   const tryPlace = (len, vip, wantEdgeVip) => {
     let best = null, bestScore = -1e9;
-    for (let t = 0; t < 90; t++) {
+    for (let t = 0; t < 55; t++) {
       const d = rng.pick(['U', 'D', 'L', 'R']);
       const horiz = DIRS[d].horiz;
       const x = rng.int(w - (horiz ? len - 1 : 0));
@@ -55,9 +55,11 @@ function genBuses(rng, p) {
   if (p.vip) {
     for (let k = 0; k < p.vip; k++) tryPlace(VIP_LEN, true, true);
   }
-  let guard = 0;
-  while (placed.filter((b) => !b.v).length < p.count && guard++ < 400) {
-    tryPlace(rng.weighted(p.lens), false, false);
+  let guard = 0, misses = 0;
+  while (placed.filter((b) => !b.v).length < p.count && guard++ < 220 && misses < 12) {
+    if (tryPlace(rng.weighted(p.lens), false, false)) misses = 0;
+    else if (tryPlace(1, false, false)) misses = 0;
+    else misses++;
   }
   const vips = placed.filter((b) => b.v);
   const normal = placed.filter((b) => !b.v).reverse();   // ilk çıkacak = en son yerleşen
@@ -109,26 +111,32 @@ function buildQueue(rng, normal, p) {
   }
   rng.shuffle(colors);
   normal.forEach((b, i) => { b.c = colors[i]; });
+  // Grup boyutu açık park kapasitesini aşmaz: bütün grup çıkış sırasıyla
+  // park ederse yolcuların tamamı binebilir. Karışık sıra, kısa vadeli
+  // doğru renk seçimini her zaman en iyi hamle olmaktan çıkarır.
   const queue = [];
   let i = 0;
   while (i < n) {
-    const w = Math.min(n - i, rng.range(1, p.window));
-    if (w === 1) {
-      const b = normal[i]; for (let k = 0; k < seatsOf(b.l, false); k++) queue.push(b.c);
+    const max = Math.min(n - i, p.slots, p.window);
+    const width = max <= 1 ? 1 : rng.range(p.mixed ? Math.max(2, max - 1) : 1, max);
+    const group = normal.slice(i, i + width).map(b => ({ c: b.c, left: b.s ?? seatsOf(b.l, false) }));
+    if (width === 1) {
+      for (let k = 0; k < group[0].left; k++) queue.push(group[0].c);
     } else {
-      const chunkLists = [];
-      for (let j = 0; j < w; j++) {
-        const b = normal[i + j]; let left = seatsOf(b.l, false); const chunks = [];
-        while (left > 0) { const cs = Math.min(left, rng.range(1, Math.max(1, left - (chunks.length === 0 ? 1 : 0)))); chunks.push([b.c, cs]); left -= cs; }
-        chunkLists.push(chunks);
-      }
-      let any = true;
-      while (any) {
-        any = false;
-        for (const cl of chunkLists) if (cl.length) { const [c, cs] = cl.shift(); for (let k = 0; k < cs; k++) queue.push(c); any = true; }
+      // Önce grubun sonlarına doğru bulunan araçların yolcularını gösterebilir.
+      // Küçük parçalı geçişler, park alanı üzerinde gerçek planlama gerektirir.
+      if (p.mixed) group.reverse();
+      while (group.some(g => g.left)) {
+        for (const g of group) {
+          if (!g.left) continue;
+          const chunk = Math.min(g.left, rng.range(1, p.mixed ? 2 : 3));
+          for (let k = 0; k < chunk; k++) queue.push(g.c);
+          g.left -= chunk;
+        }
+        if (p.mixed && rng() < 0.45) rng.shuffle(group);
       }
     }
-    i += w;
+    i += width;
   }
   return queue;
 }
@@ -136,11 +144,10 @@ function buildQueue(rng, normal, p) {
 export function genStage(seed, p) {
   const rng = makeRng(seed);
   const { normal, vips } = genBuses(rng, p);
+  // Minibüs kapasitesini kuyruk üretiminden önce belirle: her renk için
+  // yolcu/koltuk sayısı ve karışık grupların çözüm garantisi korunur.
+  if (p.mini) for (const b of normal) if (rng() < p.mini) b.s = capOf(b.l) - 1;
   const queue = buildQueue(rng, normal, p);
-  // Küçük araçlar: alabileceğinden 1 koltuk az (örn. taksi 3/4, minibüs 3/4). Kuyruktan o renkten 1 yolcu çıkar → toplam koltuk = yolcu (birebir).
-  if (p.mini) for (const b of normal) {
-    if (rng() < p.mini) { const at = queue.lastIndexOf(b.c); if (at >= 0) { queue.splice(at, 1); b.s = capOf(b.l) - 1; } }
-  }
   const buses = [...normal, ...vips];
   // id'leri karıştır (çözüm sırası ipucu vermesin); par = çözüm sırası (id listesi)
   const idxs = buses.map((_, i) => i);
@@ -148,47 +155,37 @@ export function genStage(seed, p) {
   const outBuses = idxs.map((orig) => ({ ...buses[orig] }));
   const par = normal.map((_, i) => idxs.indexOf(i));
   const clean = outBuses.map((b) => (b.v ? { v: 1, l: b.l, d: b.d, x: b.x, y: b.y } : { c: b.c, l: b.l, d: b.d, x: b.x, y: b.y, ...(b.s ? { s: b.s } : {}) }));
-  return { w: p.w, h: p.h, buses: clean, queue, par };
+  return { w: p.w, h: p.h, buses: clean, queue, par, boardingWindow: p.boardingWindow ?? 3 };
 }
 
 // ------------------------ Seviye tablosu ------------------------
 export function levelParams(n) {
-  const L = (o) => ({ vip: 0, window: 2, wr: 0.5, slots: 4, ...o });
-  let stages, extra = {};
-  if (n === 2) stages = [L({ w: 5, h: 5, count: 6, lens: { 2: 3, 3: 2 }, colors: 3, vip: 1, window: 2, wr: 0.7, slots: 3 })];
-  else if (n <= 5) stages = [L({ w: 5, h: 5, count: 5 + (n - 3), lens: { 2: 3, 3: 2 }, colors: 3, window: 2, wr: 0.7 })];
-  else if (n <= 10) stages = [L({ w: 6, h: 6, count: 8 + Math.floor((n - 6) * 0.8), lens: { 1: 1, 2: 3, 3: 3, 4: 1 }, colors: 4, window: 2, wr: 0.55 })];
-  else if (n <= 15) stages = [L({ w: 6, h: 7, count: 12 + (n - 11), lens: { 1: 1, 2: 3, 3: 3, 4: 1 }, colors: 5, window: 3, wr: 0.4 })];
-  else if (n <= 20) stages = [L({ w: 7, h: 7, count: 14 + (n - 16), lens: { 1: 1, 2: 3, 3: 3, 4: 2 }, colors: n < 18 ? 5 : 6, window: 3, vip: 1, wr: 0.32 })];
-  else if (n <= 25) {
-    stages = [L({ w: 7, h: 8, count: 16 + (n - 21), lens: { 1: 1, 2: 3, 3: 3, 4: 2 }, colors: 6, window: 3, vip: n % 2, wr: 0.22 })];
-  } else if (n <= 30) {
-    const base = 9 + (n - 26);
-    stages = [
-      L({ w: 7, h: 7, count: base, lens: { 1: 1, 2: 3, 3: 3, 4: 2 }, colors: 5, window: 3, vip: 0, wr: 0.3 }),
-      L({ w: 7, h: 7, count: base + 3, lens: { 1: 1, 2: 3, 3: 3, 4: 2 }, colors: 6, window: 3, vip: 1, wr: 0.22 }),
-    ];
-  } else if (n <= 40) {
-    const k = Math.min(10, n - 30);
-    stages = [L({ w: 7, h: 8, count: 17 + Math.min(6, k), lens: { 1: 1, 2: 3, 3: 3, 4: 2 }, colors: 6 + (k > 3 ? 1 : 0), window: 3, vip: n % 2, wr: 0.18 })];
-    if (n % 5 === 0) { const second = { ...stages[0], count: stages[0].count - 4, vip: 0 }; stages.push(second); }
-  } else {
-    // 41+: mantıksal karmaşıklık kademeyle artar (daha çok otobüs/renk, dar pencere, düşük rastgele kazanma oranı, çok aşamalı seviyeler)
-    const tier = n <= 50 ? 0 : n <= 75 ? 1 : n <= 100 ? 2 : 3;
-    const k = n <= 50 ? n - 41 : n <= 75 ? n - 51 : n <= 100 ? n - 76 : Math.min(40, n - 101);
-    const base = [20, 23, 26, 28][tier] + Math.floor(k * [0.25, 0.14, 0.1, 0.1][tier]);
-    const w = 7 + (tier >= 1 ? 1 : 0), h = 8 + (tier >= 2 ? 1 : 0);
-    const mk = (count) => L({ w, h, count, lens: { 1: 1, 2: 3, 3: 3, 4: 2 }, colors: 7, window: tier >= 1 ? 2 : 3, vip: 0, wr: [0.12, 0.08, 0.05, 0.04][tier], slots: tier >= 2 ? 3 : 4 });
-    stages = [mk(base)];
-    if (tier >= 1 && n % 3 === 0) stages.push(mk(base - 4));
-    if (tier >= 2 && n % 5 === 0) stages.push(mk(base - 6));
-  }
-  for (const st of stages) st.vip = 0;   // VIP artık oyuncunun hakkıdır (güç), seviyede altın otobüs yok
-  if (n >= 6) for (const st of stages) st.mini = Math.min(0.3, 0.12 + n * 0.006);   // 6. seviyeden itibaren bazı otobüsler minibüs (3/5 koltuk)
-  return { stages, extra };
+  // Toplam araç hedefi, tek sahnede telefon ekranını aşırı küçültmemek için
+  // gerektiğinde 2/3 aşamaya bölünür. Tek aşama en çok 22 araç (DFS maskesi güvenli).
+  const special = n >= 5 && n % 5 === 0;
+  let total, colors, slots, boardingWindow, target;
+  if (n <= 3) { total = [3, 6, 5][n - 1] || 3; colors = 3; slots = n === 2 ? 3 : 4; boardingWindow = 3; target = .95; }
+  else if (n <= 10) { total = 10 + Math.floor((n - 4) * 6 / 6); colors = n >= 7 ? 4 : 3; slots = special ? 3 : 4; boardingWindow = 3; target = special ? .65 : .88; }
+  else if (n <= 20) { total = 16 + Math.floor((n - 11) * 6 / 9); colors = n >= 15 ? 5 : 4; slots = special ? 3 : 4; boardingWindow = 2; target = special ? .50 : .72; }
+  else if (n <= 40) { total = 22 + Math.floor((n - 21) * 8 / 19); colors = n >= 30 ? 6 : 5; slots = 3; boardingWindow = special ? 1 : 2; target = special ? .38 : .63; }
+  else if (n <= 60) { total = 28 + Math.floor((n - 41) * 8 / 19); colors = n >= 50 ? 7 : 6; slots = 3; boardingWindow = special ? 1 : 2; target = special ? .32 : .58; }
+  else if (n <= 100) { total = 35 + Math.floor((n - 61) * 10 / 39); colors = 7; slots = n >= 76 && special ? 2 : 3; boardingWindow = special ? 1 : 2; target = special ? .30 : .55; }
+  else { total = 40 + Math.min(20, Math.floor((n - 101) / 4)); colors = 7; slots = special && n % 10 === 0 ? 2 : 3; boardingWindow = special ? 1 : 2; target = special ? .30 : .52; }
+  // 21+ aşamalar arasında doğal mola; 45+ üç aşama.
+  const numStages = n <= 20 ? 1 : Math.max(2, Math.ceil(total / 22));
+  const stages = Array.from({length:numStages}, (_, i) => {
+    const count = Math.floor(total / numStages) + (i < total % numStages ? 1 : 0);
+    const w = count <= 7 ? 5 : count <= 12 ? 6 : count <= 19 ? 7 : 8;
+    const h = count <= 7 ? 5 : count <= 10 ? 6 : count <= 15 ? 7 : 8;
+    return { w, h, count, colors: Math.min(colors, count), slots, boardingWindow,
+      lens: {1: 2, 2: 4, 3: 3, 4: 1}, vip: 0, window: slots, mixed: n >= 4,
+      mini: n >= 6 ? Math.min(.30, .12 + n * .006) : 0,
+      target: Math.pow(target, 1 / numStages), special };
+  });
+  return { stages, extra: { special, total } };
 }
 
-export const difficultyOf = (n) => (n <= 5 ? 'tutorial' : n <= 15 ? 'easy' : n <= 30 ? 'normal' : n <= 50 ? 'hard' : n <= 75 ? 'expert' : n <= 100 ? 'master' : 'endless');
+export const difficultyOf = n => n <= 3 ? 'tutorial' : n <= 10 ? 'easy' : n <= 20 ? 'normal' : n <= 40 ? 'hard' : n <= 75 ? 'expert' : n <= 100 ? 'master' : 'endless';
 
 /** Elle tasarlanan eğitim seviyesi 1 */
 export function tutorialLevel1() {

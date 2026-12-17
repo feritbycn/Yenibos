@@ -5,7 +5,7 @@ import { buildBus, buildPassenger, buildLamp, buildTree, buildBush, buildBench, 
 import * as E from './engine.js';
 import { FX } from './fx.js';
 import { drawTeamSlot } from './emblems.js';
-import { SLOTS_TOTAL, VIP_COLOR, QUEUE_WINDOW } from './config.js';
+import { SLOTS_TOTAL, VIP_COLOR, QUEUE_WINDOW, COLORS } from './config.js';
 
 // ---- Yerleşim sabitleri (dünya birimi) ----
 const SLOT_SP = 1.05, SLOT_Z = -5.2, SLOT_L = 3.35, SLOT_W = 0.92;
@@ -65,7 +65,7 @@ export class GameScene {
     this.hexOf = hexFor('vivid');
     this.state = null;
     this.tweens = []; this.busVis = new Map(); this.passengers = new Map(); this.walkers = new Set();
-    this.glows = new Map(); this.labels = new Map();
+    this.glows = new Map(); this.labels = new Map(); this.mechanicLabels = new Map();
     this.nDep = 0; this.depCd = 0; this.boardCd = 0; this.idleFired = true; this.celebrating = []; this.alertEnabled = false; this.alertSlot = -1;
     this.slotHold = new Array(SLOTS_TOTAL + 1).fill(false);
     this.sfx = () => {}; this.onBusTap = null; this.onSlotTap = null; this.onIdle = null; this.onBoarded = null; this.onBusDepart = null; this.onBusArrive = null;
@@ -200,7 +200,7 @@ export class GameScene {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.62, 10), chromeM); post.position.set(gx + sd * (gw / 2 + 0.02), 0.31, zFront - 0.06); post.castShadow = true; s.add(post);
         const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), new THREE.MeshStandardMaterial({ color: 0x7dffae, emissive: 0x1fe06a, emissiveIntensity: 1.2 })); cap.position.set(post.position.x, 0.66, post.position.z); s.add(cap);
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0x4dff8f, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 })); halo.scale.set(0.9, 0.9, 1); halo.position.copy(cap.position); s.add(halo);
-        this.gateLights.push({ cap, halo });
+        this.gateLights.push({ post, cap, halo, sd });
       }
     }
     // dekor
@@ -302,11 +302,26 @@ export class GameScene {
     }
   }
 
+  colorSlotTexture(color) {
+    const hex=this.hexOf(color).toString(16).padStart(6,'0');
+    this.colorSlotsTex??=new Map();
+    if(!this.colorSlotsTex.has(hex)) {
+      this.colorSlotsTex.set(hex,canvasTex(128,340,(g,w,h)=>{
+        g.clearRect(0,0,w,h);
+        g.fillStyle='#'+hex+'55';roundRect(g,5,5,w-10,h-10,22);g.fill();
+        g.strokeStyle='#'+hex;g.lineWidth=12;roundRect(g,7,7,w-14,h-14,20);g.stroke();
+        g.strokeStyle='#ffffffb0';g.lineWidth=3;roundRect(g,15,15,w-30,h-30,14);g.stroke();
+        g.fillStyle='#'+hex;g.beginPath();g.arc(w/2,h/2,28,0,2*Math.PI);g.fill();
+        g.strokeStyle='#fff';g.lineWidth=4;g.stroke();
+      }));
+    }
+    return this.colorSlotsTex.get(hex);
+  }
   refreshSlots(state, tempSlots = []) {
     this.slotMeshes[0].material.map = this.vipLocked ? this.slotTex.locked : this.slotTex.vip; this.slotMeshes[0].material.needsUpdate = true;
     for (let i = 0; i < SLOTS_TOTAL; i++) {
       const m = this.slotMeshes[i + 1];
-      m.material.map = state.slotOpen[i] ? (tempSlots.includes(i) ? this.slotTex.temp : this.slotTex.open) : this.slotTex.locked;
+      m.material.map = state.slotOpen[i] ? (state.slotColors?.[i]!=null ? this.colorSlotTexture(state.slotColors[i]) : tempSlots.includes(i) ? this.slotTex.temp : this.slotTex.open) : this.slotTex.locked;
       m.material.needsUpdate = true;
     }
   }
@@ -348,16 +363,31 @@ export class GameScene {
 
   // ------------------------------------------------------------------ Aşama kurulumu
   clearStage() {
+    for(const v of this.busVis.values()) if(v.hatch) v.hatch.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
     for (const grp of [this.boardGroup, this.busGroup, this.passGroup]) while (grp.children.length) grp.remove(grp.children[0]);
     this.busVis.clear(); this.passengers.clear(); this.walkers.clear(); this.tweens.length = 0;
     this.glows.forEach((g) => this.scene.remove(g)); this.glows.clear();
     this.labels.forEach((l) => l.remove()); this.labels.clear();
+    this.mechanicLabels.forEach(l=>l.remove());this.mechanicLabels.clear();
     this.celebrating = []; this.nDep = 0; this.depCd = 0; this.boardCd = 0; this.slotHold.fill(false); this.forceDepart = false;
   }
 
   loadStage(state, tempSlots = []) {
     this.clearStage();
     this.state = state;
+    // Aşama kuralı 1/2/3 yolcu ise çıkış kapısı görsel olarak da aynı genişlikte.
+    const gw = (state.win ?? QUEUE_WINDOW) * SPC + .22;
+    const gx = (((state.win ?? QUEUE_WINDOW) - 1) / 2 - (COLS - 1) / 2) * SPC;
+    if (this.gate && this.gateFrame) {
+      for (const mesh of [this.gate, this.gateFrame]) {
+        mesh.scale.x = gw / (QUEUE_WINDOW * SPC + .22); mesh.position.x = gx;
+      }
+      this.gateInfo.w = gw; this.gateInfo.x = gx;
+      for (const l of this.gateLights) {
+        const x = gx + l.sd * (gw / 2 + .02);
+        for (const obj of [l.post, l.cap, l.halo]) obj.position.x = x;
+      }
+    }
     const w = state.w, h = state.h;
     // tahta zemini
     const plate = new THREE.Mesh(this.roundedPlate(w + 3.6, h + 3.4, 0.9), new THREE.MeshStandardMaterial({ color: 0xa9b6d0, roughness: 0.85 }));
@@ -386,14 +416,27 @@ export class GameScene {
   }
 
   makeBusVis(b) {
-    const hex = b.vip ? 0 : this.hexOf(b.color);
+    const mystery = E.isMystery(this.state,b);
+    const hex = b.vip ? 0 : mystery ? 0x788698 : this.hexOf(b.color);
     const g = buildBus({ len: b.len, hex, style: styleFor(this.cos.style, b.len, b.id), vip: b.vip, rim: this.cos.rim, vipSkin: this.cos.vipSkin, seats: b.seats, emblem: this.cos.emblem && this.cos.emblem !== 'none' ? this.cos.emblem : null });
     const vis = { id: b.id, g, parts: g.userData.parts, vcount: 0, vcolors: [], traveling: false, departing: false, trailT: 0, dragOff: 0, bounce: 0, dims: g.userData.dims };
     g.traverse((o) => { if (o.isMesh) o.castShadow = o.castShadow || false; });
-    this.busGroup.add(g); this.busVis.set(b.id, vis);
-    if (b.st === 'board') {
+    this.busGroup.add(g); this.busVis.set(b.id, vis); vis.mystery=mystery;
+    if (b.st === 'board' || b.st === 'tunnel') {
       const c = this.busCenter(b); g.position.set(c.x, 0, c.z); g.rotation.y = YAW[b.dir];
       g.userData.baseX = c.x; g.userData.baseZ = c.z;
+      if(b.st==='tunnel'){
+        g.visible=false;vis.pendingTunnel=true;
+        const hz=E.DIRS[b.dir].horiz;
+        const hatch=new THREE.Group();
+        const width=hz?b.len-.08:.9,depth=hz?.9:b.len-.08;
+        const rim=new THREE.Mesh(new THREE.BoxGeometry(width,.20,depth),new THREE.MeshStandardMaterial({color:0x79899f,roughness:.72}));
+        rim.position.y=.1;hatch.add(rim);
+        const dark=new THREE.Mesh(new THREE.BoxGeometry(width*.85,.07,depth*.86),new THREE.MeshStandardMaterial({color:0x1a263b,roughness:.88}));
+        dark.position.y=.23;hatch.add(dark);
+        for(let i=0;i<4;i++){const stripe=new THREE.Mesh(new THREE.BoxGeometry(width*.80,.024,depth*.055),new THREE.MeshStandardMaterial({color:0xf0bb37}));stripe.position.set(0,.285,(i-1.5)*depth*.20);hatch.add(stripe);}
+        hatch.position.set(c.x,.04,c.z);this.boardGroup.add(hatch);vis.hatch=hatch;
+      }
     } else if (b.st === 'parked') {
       const k = b.slot === 'V' ? 0 : b.slot + 1;
       g.position.set(slotX(k), 0, SLOT_Z); g.rotation.y = 0; g.scale.setScalar(PARK_SCALE[b.len] || 0.75);
@@ -433,6 +476,7 @@ export class GameScene {
 
   // ------------------------------------------------------------------ Hareket yönetmeni
   startDriveToSlot(id, slot, { instantArrive = false } = {}) {
+    this.syncMechanics();
     const b = this.state.buses[id]; const vis = this.busVis.get(id);
     const k = slot === 'V' ? 0 : slot + 1; const sx = slotX(k);
     const g = vis.g; g.visible = true;
@@ -828,6 +872,7 @@ export class GameScene {
   }
 
   startCraneToSlot(id, slot, { wings = false } = {}) {
+    this.syncMechanics();
     const b = this.state.buses[id]; const vis = this.busVis.get(id); const g = vis.g;
     const wg = wings ? this.makeWings() : null; if (wg) g.add(wg);
     const k = slot === 'V' ? 0 : slot + 1; const from = g.position.clone(); const fs = g.scale.x; const park = PARK_SCALE[b.len] || 0.75;
@@ -958,8 +1003,58 @@ export class GameScene {
     if (!this.moodEl) { this.moodEl = document.createElement('div'); this.moodEl.className = 'mood'; this.moodEl.innerHTML = '<i></i>'; this.labelLayer.appendChild(this.moodEl); }
     const i = this.moodEl.firstChild; i.textContent = emoji; i.style.animation = 'none'; void i.offsetWidth; i.style.animation = ''; this.moodVal = emoji;
   }
+  syncMechanics() {
+    const s=this.state;if(!s)return;
+    for(const vis of this.busVis.values()){
+      const b=s.buses[vis.id];
+      if(vis.pendingTunnel && b.st!=='tunnel'){
+        vis.pendingTunnel=false;
+        if(vis.hatch){this.boardGroup.remove(vis.hatch);vis.hatch.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});vis.hatch=null;}
+        if(b.st==='board'||b.st==='parked'){
+          vis.g.visible=true;const c=this.busCenter(b);
+          this.fx.ring(c.x,c.z,0xffc84e,.25,1.4,.55);
+        }
+      }
+      const unknown=E.isMystery(s,b);
+      if(unknown!==vis.mystery){recolorBus(vis.g,unknown?0x788698:this.hexOf(b.color));vis.mystery=unknown;}
+    }
+  }
+  updateMechanicLabels() {
+    const s=this.state;if(!s)return;
+    const live=new Set();
+    const label=(key,txt,p,bg,cls='')=>{
+      live.add(key);let el=this.mechanicLabels.get(key);
+      if(!el){el=document.createElement('div');el.className='mechanic-badge '+cls;this.labelLayer.appendChild(el);this.mechanicLabels.set(key,el);}
+      if(el.textContent!==txt)el.textContent=txt;
+      el.style.background=bg;el.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-50%)`;
+    };
+    for(const b of s.buses){
+      if(b.st!=='board' && b.st!=='tunnel')continue;
+      let labels=[], bg='#263a5e';
+      if(b.st==='tunnel'){labels.push('TÜNEL '+(b.id+1));bg='#172237';}
+      if(E.isMystery(s,b)){labels.push('? '+(b.id+1));bg='#536174';}
+      if(b.lockAfter!=null&&!s.buses[b.lockAfter].released){labels.push('🔒 '+(b.id+1));bg='#9b4724';}
+      if(b.keyAfter!=null&&!s.buses[b.keyAfter].released){labels.push('🔒 '+(b.id+1));bg='#79551b';}
+      if(!b.released&&b.st==='board'){
+        for(const target of s.buses){
+          if(target.st!=='board'&&target.st!=='tunnel')continue;
+          if(target.lockAfter===b.id)labels.push('AÇ '+(target.id+1));
+          if(target.keyAfter===b.id)labels.push('🔑 '+(target.id+1));
+          if(target.mysteryAfter===b.id)labels.push('?→'+(target.id+1));
+          if(target.tunnelAfter===b.id&&target.st==='tunnel')labels.push('T→'+(target.id+1));
+        }
+      }
+      if(labels.length){const c=this.busCenter(b);label('b'+b.id,labels.join(' · '),this.project(c.x,b.st==='tunnel'?.35:1.06,c.z),bg);}
+    }
+    for(let i=0;i<s.slotColors?.length;i++){
+      const c=s.slotColors[i];if(c==null||!s.slotOpen[i])continue;
+      label('p'+i,COLORS[c]?.name||'Renk',this.project(slotX(i+1),.08,SLOT_Z+1.33),'#'+this.hexOf(c).toString(16).padStart(6,'0'),'mechanic-slot');
+    }
+    for(const [k,el] of this.mechanicLabels)if(!live.has(k)){el.remove();this.mechanicLabels.delete(k);}
+  }
   updateLabels() {
     const s = this.state; if (!s) return;
+    this.updateMechanicLabels();
     const rect = { w: this.container.clientWidth, h: this.container.clientHeight };
     if (this.gateFlow) this.gateFlow.offset.y += 0.012;
     if (this.gateLights) this.gateLights.forEach((l, i) => { const p = 0.5 + 0.5 * Math.sin(this.time * 4 + i * Math.PI); l.halo.material.opacity = 0.45 + 0.5 * p; l.halo.scale.setScalar(0.7 + 0.5 * p); l.cap.material.emissiveIntensity = 0.7 + 0.9 * p; });
@@ -1002,6 +1097,7 @@ export class GameScene {
       if (k >= 1) { this.tweens.splice(i, 1); t.done?.(); }
     }
     if (s) {
+      this.syncMechanics();
       for (const vis of this.busVis.values()) {
         if (vis.traveling && vis.travel) this.updateTravel(vis, dt);
         else if (vis.departing) this.updateDeparture(vis, dt);

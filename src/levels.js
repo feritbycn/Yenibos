@@ -1,22 +1,9 @@
-import data from './levels.json';
-import { genStage, levelParams, difficultyOf } from './levelgen.js';
-import { replay } from './solver.js';
-
-/** Seviye verisini döndürür: 1..N hazır (doğrulanmış), sonrası aynı üreticiyle (tanıtım sırası doğrulanarak) üretilir. */
+import data from './levels.json' with { type: 'json' };
+import { difficultyOf } from './levelgen.js';
+import { generateBalancedLevel } from './balanced-levels.js';
 export function getLevel(n) {
-  const pre = data.find((l) => l.n === n);
-  if (pre) { const { moveLimit, timeLimit, ...rest } = pre; void moveLimit; void timeLimit; return { ...rest, difficulty: difficultyOf(n) }; }
-  const { stages: ps, extra } = levelParams(n);
-  const stages = ps.map((p, si) => {
-    for (let t = 0; t < 40; t++) {
-      const st = genStage(n * 1000003 + si * 7919 + t * 104729, p);
-      if (replay(st, { slotsOpen: p.slots }, st.par).ok) { st.slots = p.slots; return st; }
-    }
-    throw new Error('level gen failed');
-  });
-  const total = stages.reduce((a, s) => a + s.buses.filter((b) => !b.v).length, 0);
-  const lvl = { n, stages, slotsBase: ps[0].slots, difficulty: difficultyOf(n) };
-  void total; void extra;
-  return lvl;
+  const pre = data.find(l => l.n === n);
+  if (pre) { const {moveLimit,timeLimit,...rest}=pre; void moveLimit;void timeLimit;return {...rest,difficulty:difficultyOf(n)}; }
+  return generateBalancedLevel(n, 8);
 }
 export const PREBUILT_COUNT = data.length;

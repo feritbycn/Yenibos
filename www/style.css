@@ -271,3 +271,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .wheel b{position:absolute;left:50%;top:50%;width:0;height:0;font:900 15px/1 inherit;color:#3b2a00}
 .wheel b span{position:absolute;left:0;top:0;display:block;white-space:nowrap;text-shadow:0 1px 0 rgba(255,255,255,.6)}
 .wheel-ptr{position:absolute;left:50%;top:-8px;width:0;height:0;margin-left:-12px;border-left:12px solid transparent;border-right:12px solid transparent;border-top:24px solid #e0303a;z-index:3;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
+
+/* New puzzle mechanics: matching IDs connect triggers and targets. */
+.mechanic-badge{position:absolute;left:0;top:0;white-space:nowrap;padding:2px 4px;border:1.5px solid #fff;border-radius:6px;color:white;font:900 clamp(8px,2.15vw,12px)/1.05 system-ui,sans-serif;box-shadow:0 2px 4px #14273d88;text-shadow:0 1px 2px #0008;pointer-events:none;z-index:3}
+.mechanic-slot{font-size:clamp(7px,1.8vw,10px);padding:2px 3px;border-radius:5px;text-shadow:0 1px 2px #000,0 0 2px #000;z-index:1}
