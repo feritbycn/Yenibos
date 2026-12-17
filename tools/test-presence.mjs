@@ -43,5 +43,31 @@ a.state.dead = true; const e = mk(a.store, a.state); a.clock.t += 120000; assert
   game.phase = 'menu'; g.clock.t += 120000; await g.p.beat(); assert.equal(data.level, 12); assert.equal(g.state.grants.length, 0);
   g.state.grants = [{ id: 'C', fields: { coins: iv(-9999) } }]; g.clock.t += 120000; await g.p.beat(); assert.equal(data.coins, 0, 'jeton eksiye düşmez'); assert.equal(toasts.length, 3);
   console.log('PASS admin grants: add/remove, clamp, once-only, level waits for menu'); }
+// Google girişi, yedek, hesap silme
+{ const cloud = { players: new Map(), saves: new Map(), google: null, deleted: 0 }; let seq = 0;
+  const res = (status, j) => ({ status, ok: status < 300, json: async () => j });
+  const uidOf = (t) => t.split('|')[0], enc = (u) => ({ idToken: u + '|' + ++seq, refreshToken: u, expiresIn: '3600', localId: u });
+  const fetch = async (url, o) => { const b = o.body ? JSON.parse(o.body) : null, auth = uidOf((o.headers.authorization || '').slice(7)), path = url.split('/documents/')[1]?.split('?')[0];
+    if (url.includes('signUp')) return res(200, enc('anon' + ++seq));
+    if (url.includes('securetoken')) { const e = enc(b.refresh_token); return res(200, { id_token: e.idToken, refresh_token: e.refreshToken, expires_in: '3600' }); }
+    if (url.includes('signInWithIdp')) { if (b.idToken) { if (cloud.google) return res(400, { error: { message: 'FEDERATED_USER_ID_ALREADY_LINKED' } }); cloud.google = uidOf(b.idToken); } return res(200, enc(cloud.google)); }
+    if (url.includes('accounts:delete')) { cloud.deleted++; cloud.google = null; return res(200, {}); }
+    if (o.method === 'GET') { const [c, id] = path.split('/'); if (path.endsWith('/grants')) return res(200, {}); assert.equal(auth, id); const f = cloud[c].get(id); return f ? res(200, { fields: f }) : res(404, {}); }
+    if (o.method === 'DELETE') { const [c, id] = path.split('/'); assert.equal(auth, id, 'yalnızca kendi kaydını siler'); cloud[c].delete(id); return res(200, {}); }
+    assert.ok(url.endsWith('/documents:commit'), url); const w = b.writes[0], [c, id] = w.update.name.split('/documents/')[1].split('/'); assert.equal(auth, id);
+    if (w.currentDocument && w.currentDocument.exists !== cloud[c].has(id)) return res(409, {}); cloud[c].set(id, w.update.fields); return res(200, {}); };
+  const phone = (level, pick) => { const store = new Map(), st = { asked: 0, restored: null }; const save = { data: { account: { name: 'Oyuncu1' }, level, coins: 5 }, save() {} };
+    const make = () => new Presence(save, { fetch, cfg: { apiKey: 'k', projectId: 'p', webClientId: 'w', everyMs: 1e5, minGapMs: 0 }, store: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }, google: { signIn: async () => ({ idToken: 'g' }), signOut: async () => {} }, chooseSave: async () => { st.asked++; return pick(); }, restore: (j) => { st.restored = JSON.parse(j); } });
+    return { save, st, make, p: make() }; };
+  const A = phone(20, () => 'local'); await A.p.beat(true); const first = A.p.cred.uid;
+  assert.equal((await A.p.signIn()).ok, true); assert.equal(A.p.cred.uid, first, 'misafir kaydı aynı oyuncu olarak bağlanır'); assert.equal(cloud.saves.get(first).level.integerValue, '20'); assert.equal(A.st.asked, 0);
+  let choice = null; const B = phone(3, () => choice); await B.p.beat(true); const guest = B.p.cred.uid;
+  assert.equal((await B.p.signIn()).reason, 'cancel'); assert.equal(B.p.cred.uid, guest); assert.equal(cloud.saves.get(first).level.integerValue, '20', 'vazgeçince yedek korunur');
+  choice = 'cloud'; const r = await B.p.signIn(); assert.ok(r.restored); assert.equal(B.st.restored.level, 20); assert.equal(B.p.cred.uid, first); assert.ok(!cloud.players.has(guest), 'misafir kaydı çift kalmaz');
+  B.save.data.level = 25; assert.equal(await B.p.backup(), true);
+  const A2 = A.make(); assert.equal(await A2.backup(), false, 'eski telefon sormadan yeni yedeğin üzerine yazmaz'); await A2._cloudCheck(); assert.equal(A.st.asked, 1);
+  const f = B.p.beat(true, true), off = B.p.beat(true, false); await f; await off; assert.equal(cloud.players.get(first).online.booleanValue, false, 'çıkış sinyali kaybolmaz');
+  assert.equal(await B.p.deleteAccount(), true); assert.ok(!cloud.players.has(first) && !cloud.saves.has(first) && cloud.deleted === 1 && !B.p.signedIn);
+  console.log('PASS google: link, restore, cancel keeps backup, second phone asks first, offline signal, account deletion'); }
 let n = 0; assert.equal(await new Presence({}, { fetch: () => n++, cfg: { apiKey: '' }, store: { getItem: () => null } }).beat(), false); assert.equal(n, 0);
 console.log('PASS presence: signup, heartbeat, reopen, offline, lost reply, deleted record/account, disabled without config');

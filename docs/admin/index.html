@@ -61,20 +61,21 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input::-webkit
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
-import { getFirestore, collection, doc, query, where, orderBy, limit, getDocs, getCountFromServer, addDoc, deleteDoc, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+import { getFirestore, collection, doc, query, where, orderBy, limit, onSnapshot, getCountFromServer, addDoc, deleteDoc, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 const $ = (id) => document.getElementById(id), MIN = 60000, DAY = 86400000, ONLINE = 3 * MIN;
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const say = (t, err) => { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; };
 const int = (v) => Math.trunc(Number(v)) || 0, num = (n) => int(n).toLocaleString('tr-TR'), ms = (t) => t?.toMillis?.() || 0;
 const when = (t) => t ? new Date(t).toLocaleString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }) : '–';
-const ago = (t) => { const d = Date.now() - t; if (d < ONLINE) return 'Online'; if (d < 60 * MIN) return Math.floor(d / MIN) + ' dakika önce'; if (d < DAY) return Math.floor(d / 3600000) + ' saat önce'; return Math.floor(d / DAY) + ' gün önce'; };
-const seen = (e, t) => { const on = Date.now() - t < ONLINE; e.className = 'seen' + (on ? ' on' : ''); e.replaceChildren(...(on ? [el('i', null, 'dot')] : []), ago(t)); return e; };
+const isOn = (p) => p.online !== false && Date.now() - ms(p.lastSeen) < ONLINE;
+const ago = (t) => { const d = Date.now() - t; if (d < MIN) return 'Az önce'; if (d < 60 * MIN) return Math.floor(d / MIN) + ' dakika önce'; if (d < DAY) return Math.floor(d / 3600000) + ' saat önce'; return Math.floor(d / DAY) + ' gün önce'; };
+const seen = (e, p) => { const on = isOn(p); e.className = 'seen' + (on ? ' on' : ''); e.replaceChildren(...(on ? [el('i', null, 'dot')] : []), on ? 'Online' : ago(ms(p.lastSeen))); return e; };
 const today = () => { const o = 3 * 3600000; return Math.floor((Date.now() + o) / DAY) * DAY - o; };   // Türkiye saatiyle 00:00
 const POW = { call: 'Otobüs Çağır', vip: 'VIP Hakkı', shuffle: 'Karıştır', hint: 'İpucu', extraSlot: 'Ek Park Yeri' };
 const BANDS = [[1, 5], [6, 10], [11, 25], [26, 50], [51, 100], [101, 1e6]];
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app), col = collection(db, 'players');
-let timer = null, busy = false, again = false, sort = 'lastSeen', max = 50, cur = null;
+let timer = null, unList = null, unLive = null, unPend = null, statT = null, statAt = 0, sort = 'lastSeen', max = 50, cur = null;
 
 const count = async (...c) => (await getCountFromServer(query(col, ...c))).data().count;
 const since = (f, t) => where(f, '>=', Timestamp.fromMillis(t));
@@ -82,47 +83,79 @@ function listQuery() {
   let q = $('q').value.trim(); if (/^\d+$/.test(q)) q = 'Oyuncu' + q;
   return q ? query(col, where('name', '>=', q), where('name', '<=', q + '\uf8ff'), orderBy('name'), limit(max)) : query(col, orderBy(sort, 'desc'), limit(max));
 }
-async function loadList() {
-  const snap = await getDocs(listQuery());
-  const rows = snap.docs.map((s) => {
-    const p = { id: s.id, ...s.data() }, b = el('button', null, 'row');
-    b.append(el('b', p.name), seen(el('span'), ms(p.lastSeen)), el('span', num(p.level), 'num lvl'), el('span', num(p.coins), 'num co'), el('span', p.stars == null ? '–' : num(p.stars), 'num st'), el('span', when(ms(p.created)), 'date'));
-    b.onclick = () => open(p); if (cur?.id === p.id) { cur = p; head(); } return b;
-  });
-  $('rows').replaceChildren(...(rows.length ? rows : [el('div', $('q').value.trim() ? 'Bu adla oyuncu bulunamadı. Büyük/küçük harfe dikkat et.' : 'Henüz oyuncu yok. Yeni sürümü açan ilk kişi burada görünecek.', 'empty')]));
-  $('more').hidden = rows.length < max;
+const fail = (e) => {
+  if (e.code === 'permission-denied') { stop(); $('panel').hidden = true; say('Bu hesabın yetkisi yok: ' + auth.currentUser?.email, true); }
+  else say('Bağlantı kesildi (' + (e.code || e.message) + '). Sayfayı yenile.', true);
+};
+// ------------------------------------------------ canlı liste
+const rowsById = new Map();
+function paint(r) { seen(r.seen, r.p); }
+function rowFor(p) {
+  let r = rowsById.get(p.id);
+  if (!r) {
+    const b = el('button', null, 'row'); r = { b, name: el('b'), seen: el('span'), lvl: el('span', '', 'num lvl'), co: el('span', '', 'num co'), st: el('span', '', 'num st'), date: el('span', '', 'date') };
+    b.append(r.name, r.seen, r.lvl, r.co, r.st, r.date); b.onclick = () => open(r.p); rowsById.set(p.id, r);
+  }
+  r.p = p; r.name.textContent = p.name; r.lvl.textContent = num(p.level); r.co.textContent = num(p.coins); r.st.textContent = p.stars == null ? '–' : num(p.stars); r.date.textContent = when(ms(p.created)); paint(r); return r.b;
 }
+function watchList() {
+  unList?.();
+  unList = onSnapshot(listQuery(), (snap) => {
+    const ps = snap.docs.map((s) => ({ id: s.id, ...s.data() })).filter((p) => p.lastSeen), box = $('rows'), keep = new Set(ps.map((p) => p.id));
+    for (const id of rowsById.keys()) if (!keep.has(id)) rowsById.delete(id);
+    const els = ps.map(rowFor);
+    if (!els.length) box.replaceChildren(el('div', $('q').value.trim() ? 'Bu adla oyuncu bulunamadı. Büyük/küçük harfe dikkat et.' : 'Henüz oyuncu yok. Yeni sürümü açan ilk kişi burada görünecek.', 'empty'));
+    else if (els.length !== box.children.length || els.some((e, i) => box.children[i] !== e)) { const f = document.activeElement; box.replaceChildren(...els); if (els.includes(f)) f.focus(); }
+    $('more').hidden = ps.length < max; $('panel').hidden = false; say('');
+    const c = cur && ps.find((p) => p.id === cur.id); if (c) live1(c);
+  }, fail);
+}
+// ------------------------------------------------ canlı sayılar
+const live = new Map();
+function tick() {
+  const now = Date.now(); let on = 0, h1 = 0;
+  for (const [id, p] of live) { if (now - ms(p.lastSeen) > 60 * MIN) { live.delete(id); continue; } h1++; if (isOn(p)) on++; }
+  $('on').textContent = num(on); $('h1').textContent = num(h1); rowsById.forEach(paint); if (cur) seen($('ds'), cur);
+  if (now - statAt > 5 * MIN) wantStats();
+}
+function watchLive() {
+  unLive?.(); live.clear();
+  unLive = onSnapshot(query(col, since('lastSeen', Date.now() - 60 * MIN)), (snap) => {
+    let fresh = false;
+    snap.docChanges().forEach((c) => { const id = c.doc.id, p = { id, ...c.doc.data() }, old = live.get(id); if (c.type === 'removed') { live.delete(id); fresh = true; } else if (p.lastSeen) { if (!old || old.level !== p.level) fresh = true; live.set(id, p); } if (cur?.id === id && c.type !== 'removed' && p.lastSeen) live1(p); });
+    tick(); if (fresh) wantStats();
+  }, fail);
+}
+// Toplamlar sunucuda sayılır: değişiklik olunca hemen, en sık 10 saniyede bir.
+function wantStats() { if (statT) return; statT = setTimeout(async () => { statT = null; statAt = Date.now(); try { await loadStats(); } catch (e) { fail(e); } }, Math.max(300, statAt + 10000 - Date.now())); }
+function stop() { clearInterval(timer); clearTimeout(statT); statT = null; statAt = 0; unList?.(); unLive?.(); unPend?.(); unList = unLive = unPend = null; live.clear(); rowsById.clear(); }
+function start() { stop(); if (!auth.currentUser) return; watchLive(); watchList(); wantStats(); timer = setInterval(tick, 5000); }
 async function loadStats() {
   const now = Date.now(), t0 = today();
-  const keys = ['on', 'h1', 'd1', 'nw', 'd7', 'd30', 'all'];
+  const keys = ['d1', 'nw', 'd7', 'd30', 'all'];
   const [a, b] = await Promise.all([
-    Promise.all([count(since('lastSeen', now - ONLINE)), count(since('lastSeen', now - 60 * MIN)), count(since('lastSeen', t0)), count(since('created', t0)), count(since('lastSeen', now - 7 * DAY)), count(since('lastSeen', now - 30 * DAY)), count()]),
+    Promise.all([count(since('lastSeen', t0)), count(since('created', t0)), count(since('lastSeen', now - 7 * DAY)), count(since('lastSeen', now - 30 * DAY)), count()]),
     Promise.all(BANDS.map(([lo, hi]) => count(where('level', '>=', lo), where('level', '<=', hi)))),
   ]);
   keys.forEach((k, i) => { $(k).textContent = num(a[i]); });
   const top = Math.max(1, ...b);
   $('bars').replaceChildren(...b.flatMap((n, i) => { const [lo, hi] = BANDS[i], w = el('div'), f = el('i', null, n ? '' : 'z'); f.style.width = n / top * 100 + '%'; w.append(f); return [el('span', hi > 1e5 ? lo + '+' : lo + '–' + hi, 'k'), w, el('span', num(n) + ' kişi', 'num')]; }));
 }
-async function refresh(stats = true) {
-  if (document.hidden || !auth.currentUser) return; if (busy) { again = true; return; } busy = true;
-  try {
-    await Promise.all([loadList(), stats && loadStats()]);
-    if (!auth.currentUser) return;
-    $('panel').hidden = false; say('Güncellendi: ' + new Date().toLocaleTimeString('tr-TR') + ', dakikada bir yenilenir');
-  } catch (e) {
-    if (e.code === 'permission-denied') { $('panel').hidden = true; clearInterval(timer); say('Bu hesabın yetkisi yok: ' + auth.currentUser?.email, true); }
-    else say('Veriler alınamadı (' + (e.code || e.message) + '). Tekrar denenecek.', true);
-  } finally { busy = false; if (again) { again = false; refresh(false); } }
-}
-
 // ------------------------------------------------ oyuncu penceresi
 const fields = () => [['coins', 'Jeton', cur.coins, 100], ['level', 'Seviye', cur.level, 1], ...Object.entries(POW).map(([k, n]) => [k, n, cur.powerups?.[k], 1])];
 const LIMIT = (k) => k === 'coins' ? 1e9 : k === 'level' ? 1e5 : 999;
 function head() {
-  $('dn').textContent = cur.name; seen($('ds'), ms(cur.lastSeen));
+  $('dn').textContent = cur.name; seen($('ds'), cur);
   $('mini').replaceChildren(...[['Seviye', num(cur.level)], ['Jeton', num(cur.coins)], ['Yıldız', cur.stars == null ? '–' : num(cur.stars)]].map(([k, v]) => { const d = el('div'); d.append(el('strong', v), el('span', k)); return d; }));
   const old = !cur.powerups; $('dnote').className = 'note' + (old ? ' warn' : '');
-  $('dnote').textContent = old ? 'Bu oyuncu eski sürümü kullanıyor. Değişiklik, oyunu güncelleyince ulaşır.' : `Son aktif: ${when(ms(cur.lastSeen))}. İlk giriş: ${when(ms(cur.created))}.`;
+  $('dnote').textContent = old ? 'Bu oyuncu eski sürümü kullanıyor. Değişiklik, oyunu güncelleyince ulaşır.' : `Son aktif: ${when(ms(cur.lastSeen))}. İlk giriş: ${when(ms(cur.created))}. ${cur.google ? 'Google ile giriş yapmış.' : 'Misafir oyuncu.'}`;
+}
+/** Açık oyuncunun yeni verisi geldi: değiştirilmekte olan alanlara dokunma. */
+function live1(p) {
+  const same = ['coins', 'level'].every((k) => p[k] === cur[k]) && JSON.stringify(p.powerups) === JSON.stringify(cur.powerups);
+  cur = p; head(); if (same) return;
+  const dirty = new Map([...document.querySelectorAll('#eds .ed')].filter((r) => int(r.querySelector('input').value) !== int(r.dataset.now)).map((r) => [r.dataset.k, r.querySelector('input').value]));
+  const f = document.activeElement?.id; editors(); dirty.forEach((v, k) => { $('f_' + k).value = v; }); changes(); if (f?.startsWith('f_')) $(f).focus();
 }
 function changes() {
   const g = {}, pw = {}, txt = [];
@@ -144,33 +177,34 @@ function editors() {
   })); changes();
 }
 const grants = () => collection(db, 'players', cur.id, 'grants');
-async function pending() {
-  const id = cur.id; $('pends').replaceChildren();
-  try {
-    const s = await getDocs(query(grants(), limit(20))); if (cur?.id !== id || !s.docs.length) return;
+function pending() {
+  unPend?.(); $('pends').replaceChildren(); let had = false; const id = cur.id;
+  unPend = onSnapshot(query(grants(), limit(20)), (s) => {
+    if (cur?.id !== id) return; if (!s.docs.length) { $('pends').replaceChildren(); if (had) $('dmsg').textContent = 'Bekleyen değişiklik kalmadı.'; had = false; return; } had = true;
     $('pends').replaceChildren(el('h2', 'Teslim bekleyenler'), ...s.docs.map((d) => {
       const g = d.data(), t = [...(g.coins ? [[g.coins, 'jeton']] : []), ...Object.entries(g.powerups || {}).map(([k, v]) => [v, POW[k] || k])].map(([v, n]) => (v > 0 ? '+' : '−') + num(Math.abs(v)) + ' ' + n); if (g.level) t.push('Seviye ' + g.level);
-      const r = el('div', null, 'pend'), b = el('button', 'İptal'); b.onclick = async () => { b.disabled = true; try { await deleteDoc(d.ref); } catch { $('dmsg').textContent = 'İptal edilemedi.'; } pending(); }; r.append(el('span', t.join(', ')), b); return r;
+      const r = el('div', null, 'pend'), b = el('button', 'İptal'); b.onclick = async () => { b.disabled = true; try { await deleteDoc(d.ref); } catch { b.disabled = false; $('dmsg').textContent = 'İptal edilemedi.'; } }; r.append(el('span', t.join(', ')), b); return r;
     }));
-  } catch (e) { $('dmsg').textContent = e.code === 'permission-denied' ? 'Yeni güvenlik kuralı Firebase\'de henüz yayınlanmamış.' : 'Bekleyenler alınamadı.'; }
+  }, (e) => { $('dmsg').textContent = e.code === 'permission-denied' ? 'Yeni güvenlik kuralı Firebase\'de henüz yayınlanmamış.' : 'Bekleyenler alınamadı.'; });
 }
 function open(p) { cur = p; $('dmsg').textContent = ''; head(); editors(); if (!$('dlg').open) $('dlg').showModal(); pending(); }
 $('send').onclick = async () => {
   const g = changes(), b = $('send'); b.disabled = true;
-  try { await addDoc(grants(), { ...g, at: serverTimestamp() }); editors(); $('dmsg').textContent = 'Gönderildi. Oyun açıksa 2 dakika içinde, kapalıysa açılınca ulaşır. Seviye değişikliği oyuncu ana menüdeyken uygulanır.'; pending(); }
+  try { await addDoc(grants(), { ...g, at: serverTimestamp() }); editors(); $('dmsg').textContent = 'Gönderildi. Oyun açıksa hemen, kapalıysa açılınca ulaşır. Seviye değişikliği oyuncu ana menüdeyken uygulanır.'; }
   catch (e) { b.disabled = false; $('dmsg').textContent = e.code === 'permission-denied' ? 'Gönderilemedi: yeni güvenlik kuralı Firebase\'de henüz yayınlanmamış.' : 'Gönderilemedi (' + (e.code || e.message) + ').'; }
 };
-$('dx').onclick = () => $('dlg').close(); $('dlg').onclose = () => { cur = null; }; $('dlg').onclick = (e) => { if (e.target === $('dlg')) $('dlg').close(); };
+$('dx').onclick = () => $('dlg').close(); $('dlg').onclose = () => { cur = null; unPend?.(); unPend = null; }; $('dlg').onclick = (e) => { if (e.target === $('dlg')) $('dlg').close(); };
 
 // ------------------------------------------------ olaylar
-$('tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; sort = b.dataset.s; max = 50; $('q').value = ''; [...$('tabs').children].forEach((x) => x.setAttribute('aria-pressed', x === b)); refresh(false); };
-let qt; $('q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { max = 50; refresh(false); }, 400); };
-$('more').onclick = () => { max += 50; refresh(false); };
+$('tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; sort = b.dataset.s; max = 50; $('q').value = ''; [...$('tabs').children].forEach((x) => x.setAttribute('aria-pressed', x === b)); watchList(); };
+let qt; $('q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { max = 50; watchList(); }, 400); };
+$('more').onclick = () => { max += 50; watchList(); };
 onAuthStateChanged(auth, (u) => {
-  clearInterval(timer); $('login').hidden = !!u; $('out').hidden = !u; $('panel').hidden = true; $('rows').replaceChildren(); if ($('dlg').open) $('dlg').close(); say(u ? 'Yükleniyor…' : '');
-  if (u) { refresh(); timer = setInterval(refresh, 60000); }
+  stop(); $('login').hidden = !!u; $('out').hidden = !u; $('panel').hidden = true; $('rows').replaceChildren(); if ($('dlg').open) $('dlg').close(); say(u ? 'Yükleniyor…' : '');
+  if (u) start();
 });
-document.addEventListener('visibilitychange', () => refresh());
+// Uzun süre arka planda kalan sekme ücretsiz kotayı tüketmesin; geri dönünce hemen güncellenir.
+let idle; document.addEventListener('visibilitychange', () => { clearTimeout(idle); if (!auth.currentUser) return; if (document.hidden) idle = setTimeout(stop, 2 * MIN); else if (!unList) start(); else tick(); });
 $('in').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => say('Giriş yapılamadı (' + e.code + ').', true));
 $('out').onclick = () => signOut(auth);
 </script></body></html>

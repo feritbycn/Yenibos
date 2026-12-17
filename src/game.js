@@ -3,7 +3,7 @@ import { GameScene } from './scene.js';
 import * as E from './engine.js';
 import { getLevel } from './levels.js';
 import { solve } from './solver.js';
-import { Save } from './save.js';
+import { Save, sanitize } from './save.js';
 import { Sound } from './audio.js';
 import { AdService } from './ads.js';
 import { IapService } from './iap.js';
@@ -77,6 +77,11 @@ export class Game {
       this.ui.toast(`${it.note || 'Hediye'}: ${parts.join(', ') || 'alındı'}`, 'good'); this.sound.play('coin');
     }
     this.renderPowerBar();
+  }
+  /** Buluttaki kaydı bu telefona yükler ve oyunu yeniden açar. */
+  async restoreSave(json, done) {
+    let d; try { d = sanitize(JSON.parse(json)); } catch { this.ui.toast('Buluttaki kayıt okunamadı.', 'bad'); return; }
+    this.save.data = d; this.save.save(true); await done?.(); location.reload();
   }
   /** Yönetim panelinden gelen değişiklik. coins/powerups = fark (+/-), level = yeni seviye. true: sunucudan silinebilir. */
   applyGrant(g) {
@@ -209,7 +214,7 @@ export class Game {
     const n = this.save.data.level; this.scene.vipLocked = n < unlockOf('vipcall'); const lvl = this.peekLevel(n);
     this.state = E.makeState(lvl.stages[0], { slotsOpen: Math.min(7, (lvl.slotsBase || 4) + this.save.data.perm.slots) });
     this.scene.loadStage(this.state); this.lvl = null;
-    this.ui.renderMenu();
+    this.ui.renderMenu(); this.presence?.onMenu();
     if (first) setTimeout(() => { if (this.phase === 'menu' && this.canClaimDaily() && !this.ui.hasModal) this.ui.daily(); }, 900);
   }
 

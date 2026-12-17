@@ -275,3 +275,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* New puzzle mechanics: matching IDs connect triggers and targets. */
 .mechanic-badge{position:absolute;left:0;top:0;white-space:nowrap;padding:2px 4px;border:1.5px solid #fff;border-radius:6px;color:white;font:900 clamp(8px,2.15vw,12px)/1.05 system-ui,sans-serif;box-shadow:0 2px 4px #14273d88;text-shadow:0 1px 2px #0008;pointer-events:none;z-index:3}
 .mechanic-slot{font-size:clamp(7px,1.8vw,10px);padding:2px 3px;border-radius:5px;text-shadow:0 1px 2px #000,0 0 2px #000;z-index:1}
+
+/* Google hesabı */
+.menu-mid{flex-wrap:wrap;align-content:flex-end;row-gap:14px}.menu-mid .g-login{flex:0 0 auto;margin:0 20%}
+.g-login{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 18px;background:#fff;color:#1f1f1f;border:1px solid #747775;border-radius:24px;font-weight:700;font-size:15px;white-space:nowrap}
+.modal .g-login,.g-login[data-act=gin]{width:100%;margin-bottom:9px}
+.lnk{min-height:44px;padding:0 8px;color:#2f6bff;font-weight:800}.lnk.del{width:100%;color:#c21f38;margin-bottom:6px}

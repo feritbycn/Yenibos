@@ -161,3 +161,5 @@ Detaylar, testler ve kayıt geçişi için [YENI_MEKANIKLER_VE_REKLAM_PARK_RAPOR
 - Oyun (yalnızca Android uygulaması) ilk açılışta anonim Firebase hesabı ve otomatik isim oluşturur, açıkken 2 dakikada bir sinyal gönderir (`src/presence.js`, ayar: `PRESENCE`).
 - Panel: `docs/admin/` → https://feritbycn.github.io/Yenibos/admin/ . Online = son 3 dakika. Yetki `firebase/firestore.rules` ile verilir; `ADMIN_EPOSTA` yerine gerçek adres yalnızca Firebase konsolunda yazılır.
 - Panelden jeton / seviye / güçlendirici değişikliği `players/{uid}/grants` altına yazılır; oyun bir sonraki sinyalde uygular ve siler (`Game.applyGrant`). Seviye yalnızca ana menüde uygulanır.
+- Canlı: oyun `src/realtime.js` ile bekleyen değişiklikleri dinler (anında uygulanır); panel `onSnapshot` ile yenilenmeden güncellenir. Oyundan çıkınca `online=false` yazılır.
+- Google girişi: `GoogleLoginPlugin.java` + `Presence.signIn`. Açmak için Firebase'e Android uygulaması (paket adı + SHA-1'ler) eklenmeli ve `PRESENCE.webClientId` doldurulmalıdır. Girenlerin ilerlemesi `saves/{uid}` altına yedeklenir.

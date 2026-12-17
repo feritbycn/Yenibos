@@ -94,9 +94,10 @@ export const BACKEND = {
 
 /**
  * Oyuncu sayacı (online / aktif). Firebase web ayarları gizli değildir; erişimi firebase/firestore.rules korur.
+ * webClientId: Firebase > Authentication > Google > Web client ID. Boşken Google giriş düğmesi görünmez.
  * apiKey boşsa özellik tamamen kapalıdır. Aynı değerler docs/admin/config.js içinde de olmalıdır.
  */
-export const PRESENCE = { apiKey: 'AIzaSyCmUa5FvdzOSmgdlTOkhtnA4Z66aLM9Fq8', projectId: 'buspuzzle-f7c84', everyMs: 120000, minGapMs: 60000 };
+export const PRESENCE = { apiKey: 'AIzaSyCmUa5FvdzOSmgdlTOkhtnA4Z66aLM9Fq8', projectId: 'buspuzzle-f7c84', webClientId: '', everyMs: 120000, minGapMs: 60000 };
 
 /** Haftalık giriş sandığı: bir haftada (Pzt-Paz) en az `need` farklı gün girersen açılır. */
 export const WEEKLY_CHEST = { need: 5, coins: 150, power: ['hint', 2] };

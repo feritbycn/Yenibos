@@ -13,6 +13,8 @@ const hex6 = (n) => '#' + n.toString(16).padStart(6, '0');
 const DIFF = { tutorial: 'ÖĞRETİCİ', easy: 'KOLAY', normal: 'ORTA', hard: 'ZOR', expert: 'UZMAN', master: 'USTA', endless: 'SONSUZ', super: 'ÇOK ZOR' };
 export const diffLabel = (d) => DIFF[d] || '';
 
+const GLOGO = '<svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600A14.500 14.500 0 0 1 9.800 24c0-1.600.3-3.100.7-4.600l-8-6.200A24 24 0 0 0 0 24c0 3.900.9 7.500 2.600 10.800l7.900-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
+
 export class UI {
   constructor(game) {
     this.G = game;
@@ -109,7 +111,7 @@ export class UI {
         <button class="small-btn" data-act="settings" aria-label="Ayarlar">${ico('gear', 26)}</button>
       </div>
       <div class="logo"><b>BUS PUZZLE</b><i>DELUXE</i><br><small>3D</small></div>
-      <div class="menu-mid"><button class="play-btn" data-act="play"><b>OYNA</b><small>Seviye ${d.level} · ${lvl.special ? "Meydan okuma" : diffLabel(lvl.difficulty)}</small></button></div>
+      <div class="menu-mid">${G.presence?.canSignIn && !G.presence.signedIn ? `<button class="g-login" data-act="google">${GLOGO} Google ile giriş yap</button>` : ''}<button class="play-btn" data-act="play"><b>OYNA</b><small>Seviye ${d.level} · ${lvl.special ? "Meydan okuma" : diffLabel(lvl.difficulty)}</small></button></div>
       <div class="menu-nav">
         <button class="nav-btn shop" data-act="shop">${ico('shop', 28)}Mağaza</button>
         <button class="nav-btn coll" data-act="collection">${ico('bus', 28)}Koleksiyon</button>
@@ -124,7 +126,26 @@ export class UI {
     this.menuEl.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       this.G.sound.unlock(); this.G.sound.play('click');
-      ({ play: () => this.G.startLevel(this.G.save.data.level), shop: () => this.shop(), collection: () => this.collection(), quests: () => this.quests(), daily: () => this.daily(), rank: () => this.leaderboard(), vip: () => { if (this.G.save.data.level < UNLOCKS.vipcall) { this.toast(`VIP bölümü Seviye ${UNLOCKS.vipcall}'de açılır.`); return; } this.vipPanel(); }, settings: () => this.settings(false) })[b.dataset.act]?.();
+      ({ play: () => this.G.startLevel(this.G.save.data.level), shop: () => this.shop(), collection: () => this.collection(), quests: () => this.quests(), daily: () => this.daily(), rank: () => this.leaderboard(), vip: () => { if (this.G.save.data.level < UNLOCKS.vipcall) { this.toast(`VIP bölümü Seviye ${UNLOCKS.vipcall}'de açılır.`); return; } this.vipPanel(); }, settings: () => this.settings(false), google: () => this.googleLogin() })[b.dataset.act]?.();
+    });
+  }
+
+  // ---------------------------------------------------------------- Google hesabı
+  async googleLogin() {
+    const r = await this.G.presence.signIn(); if (r.restored) return true;
+    if (r.ok) this.toast('Google ile giriş yapıldı. İlerlemen buluta kaydediliyor.', 'good');
+    else if (r.reason === 'network') this.toast('Giriş yapılamadı. İnternet bağlantını kontrol et.', 'bad');
+    else if (r.reason === 'setup') this.toast(`Google girişi şu an kullanılamıyor${r.code ? ` (${String(r.code).slice(0, 40)})` : ''}.`, 'bad');
+    return r.ok;
+  }
+  /** Bulutta başka bir kayıt var: hangisi kalsın? Kapatılamaz; yanlışlıkla üzerine yazılmasın. */
+  chooseSave(c) {
+    return new Promise((res) => {
+      const d = this.G.save.data; const m = this.modal({ title: 'Hangi ilerleme kalsın?', closable: false,
+        body: `<p style="text-align:center">Google hesabında kayıtlı başka bir ilerleme var. Seçmediğin silinir.</p>`,
+        foot: `<button class="btn green" data-act="cloud">Hesabımdaki: Seviye ${c.level}, ${c.coins} jeton</button><button class="btn blue" data-act="local">Bu telefondaki: Seviye ${d.level}, ${d.coins} jeton</button><button class="btn" data-act="later" style="color:var(--ink2)">Şimdi karar verme</button>` });
+      const done = (v) => { m.close(); res(v); };
+      this.onAct(m, { cloud: () => done('cloud'), local: () => done('local'), later: () => done(null) });
     });
   }
 
@@ -392,6 +413,7 @@ export class UI {
         <div class="switch"><span class="lab">${ico('vibe', 24)} Titreşim</span><button class="tg ${s.vibe ? 'on' : ''}" data-act="vibe" aria-label="Titreşim"></button></div>
         <div class="switch" style="display:block"><div class="lab" style="margin-bottom:8px">Grafik kalitesi</div><div class="seg">${[['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek']].map(([k, n]) => `<button class="${s.quality === k ? 'on' : ''}" data-act="q" data-id="${k}">${n}</button>`).join('')}</div></div>
         <div class="switch"><span class="lab">${ico('bell', 24)} Bildirimler (günlük ödül hatırlatması)</span><button class="tg ${G.save.data.notif.enabled ? 'on' : ''}" data-act="notif" aria-label="Bildirimler"></button></div>
+        ${!inGame && G.presence?.canSignIn ? (G.presence.signedIn ? `<div class="switch"><span class="lab">${GLOGO} Google hesabı bağlı</span><button class="lnk" data-act="gout">Çıkış yap</button></div><button class="lnk del" data-act="gdel">Hesabımı ve sunucudaki verilerimi sil</button>` : `<button class="g-login" data-act="gin">${GLOGO} Google ile giriş yap</button>`) : ''}
         <button class="btn blue" data-act="tut" style="margin-bottom:9px">Eğitimi tekrar göster</button>
         ${inGame ? '' : `<button class="btn red" data-act="reset">İlerlemeyi sıfırla</button>`}
         <p style="margin-top:12px;font-size:12px;color:#58649a;text-align:center">Tüm 3D modeller ve sesler kodla üretilmiştir (özgün).</p>`);
@@ -407,6 +429,9 @@ export class UI {
         else if (!(await G.notifier.enable())) this.toast('Bildirim izni verilmedi.', 'bad');
         render();
       },
+      gin: async () => { await this.googleLogin(); if (!c.closed) render(); },
+      gout: async () => { if (await this.confirm({ title: 'Çıkış yapılsın mı?', text: 'İlerlemen hesabında ve bu telefonda kalır. Yeni ilerleme buluta kaydedilmez.', yes: 'Çıkış yap' })) { await G.presence.signOut(); if (!c.closed) render(); } },
+      gdel: async () => { if (!(await this.confirm({ title: 'Hesap silinsin mi?', text: 'Sunucudaki oyuncu kaydın ve bulut yedeğin kalıcı olarak silinir. Onaylamak için Google hesabını seçmen istenir. Telefondaki ilerleme kalır.', yes: 'Hesabı sil', danger: true }))) return; const ok = await G.presence.deleteAccount(); this.toast(ok ? 'Hesabın silindi.' : 'Hesap silinemedi. Bağlı Google hesabını seçip yeniden dene.', ok ? 'good' : 'bad'); if (!c.closed) render(); },
       tut: () => { G.resetTutorial(); this.toast('Eğitim bir sonraki 1. ve 2. seviyede tekrar gösterilecek.', 'good'); },
       reset: async () => { if (await this.confirm({ title: 'Emin misin?', text: 'Tüm ilerleme, jetonlar ve açılan öğeler silinecek.', yes: 'Sıfırla', danger: true })) { G.resetProgress(); c.close(); } },
     });
