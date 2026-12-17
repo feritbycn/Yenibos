@@ -294,7 +294,7 @@ export class Game {
       return 'notif';
     }
     if (this.adDue()) {
-      this.adOpen = true; const shown = await this.ads.showInterstitial('level-break'); this.adOpen = false;
+      this.adOpen = true; const shown = await this.ads.showInterstitial('level-break'); this.adOpen = false; if (shown) { this.track('adauto'); this.save.save(); }
       if (shown) { a.since = 0; a.nextAt = INTERSTITIAL.every[0] + Math.floor(Math.random() * (INTERSTITIAL.every[1] - INTERSTITIAL.every[0] + 1)); a.last = Date.now(); }
       this.save.save(true); return 'ad';
     }
@@ -463,6 +463,7 @@ export class Game {
     let rewardPower = null;
     if (n % 5 === 0) { rewardPower = ['hint', 'call', 'shuffle', 'vip', 'extraSlot'][(n / 5) % 5]; d.powerups[rewardPower]++; }
     if (n === 1) d.tutorial.l1 = true; if (n === 2) d.tutorial.l2 = true;
+    this.track('win', String(stars), n);
     this.emit('level', 1, false); if (stars === 3) this.emit('threeStar', 1, false);
     this.addCoins(coins, false);
     this.save.save(true);
@@ -490,7 +491,7 @@ export class Game {
     this.ui.toast(`${it.name} satın alındı ve kullanıma alındı!`, 'good'); this.sound.play('unlock'); return true;
   }
   equip(cat, id) { const d = this.save.data; if (!d.owned[cat].includes(id)) return; d.equipped[cat] = id; this.cosApply(); this.save.save(true); if (this.phase === 'menu') { this.scene.loadStage(this.state); } }
-  buyPower(kind) { const p = POWER_INFO[kind]; if (!this.spendCoins(p.price)) return false; this.save.data.powerups[kind]++; this.save.save(); this.renderPowerBar(); this.ui.toast(`+1 ${p.name}`, 'good'); return true; }
+  buyPower(kind) { const p = POWER_INFO[kind]; if (!this.spendCoins(p.price)) return false; this.save.data.powerups[kind]++; this.track('buy', kind, p.price); this.save.save(); this.renderPowerBar(); this.ui.toast(`+1 ${p.name}`, 'good'); return true; }
   async adPower(kind) { if (!(await this.requestAd('power-' + kind))) return false; this.save.data.powerups[kind]++; this.save.save(); this.renderPowerBar(); this.ui.toast(`+1 ${POWER_INFO[kind].name}`, 'good'); return true; }
   buyPermSlot(applyNow = false) {
     const d = this.save.data; const n = d.perm.slots; if (n >= 3) return false;
@@ -499,13 +500,15 @@ export class Game {
     if (this.phase === 'play' && this.state) { const idx = E.unlockSlot(this.state); if (idx >= 0) this.scene.unlockSlotFx(idx, false); }
     this.save.save(true); this.ui.toast('Kalıcı Premium park yeri açıldı!', 'good'); void applyNow; return true;
   }
+  /** Son 30 etkinliği tutar; yönetim paneline presence.js taşır. */
+  track(k, p = '', v = 0) { const d = this.save.data; d.activity.push({ t: Math.round(Clock.now()), k, p, v }); if (d.activity.length > 30) d.activity.splice(0, d.activity.length - 30); }
   async requestAd(placement) {
     if (!this.ads.available()) { this.ui.toast('Reklam servisi hazır değil. Ödül verilmedi.', 'bad'); return false; }
     if (this.adBusy) return false;                       // çift dokunuşta ikinci reklam/ödül olmasın
     this.adBusy = true; this.adOpen = true; let r; try { r = await this.ads.showRewarded(placement); } finally { this.adOpen = false; this.adBusy = false; }
-    if (!r.ok) { this.ui.toast(r.reason === 'cancelled' ? 'Reklam tamamlanmadı, ödül verilmedi.' : 'Reklam yüklenemedi. Daha sonra tekrar dene.' + (r.error ? ` (${String(r.error).slice(0, 70)})` : ''), 'bad'); return false; }
+    if (!r.ok) { this.track(r.reason === 'cancelled' ? 'adskip' : 'aderr', placement); this.save.save(); this.ui.toast(r.reason === 'cancelled' ? 'Reklam tamamlanmadı, ödül verilmedi.' : 'Reklam yüklenemedi. Daha sonra tekrar dene.' + (r.error ? ` (${String(r.error).slice(0, 70)})` : ''), 'bad'); return false; }
     if (!this.ads.consume(r.token)) return false;
-    this.save.data.stats.ads++; this.save.save(); return true;
+    this.save.data.stats.ads++; this.track('ad', placement); this.save.save(); return true;
   }
   async buyCoinPack(id) {
     const pk = IAP.packs.find((x) => x.id === id); if (!pk) return false;
@@ -513,7 +516,7 @@ export class Game {
     if (r.ok) { this.ui.setCoins(this.save.data.coins, true); this.sound.play('coin'); this.ui.toast(`+${pk.coins} jeton!`, 'good'); return true; }
     this.ui.toast(r.reason === 'unavailable' ? 'Gerçek parayla satın alma bu sürümde kapalı.' : 'Satın alma tamamlanmadı, jeton verilmedi.', 'bad'); return false;
   }
-  async doubleReward(coins) { if (!(await this.requestAd('double-reward'))) return false; this.skipInterstitial = true; this.addCoins(coins, false); this.sound.play('coin'); return true; }
+  async doubleReward(coins) { if (!(await this.requestAd('double-reward'))) return false; this.save.data.activity.at(-1).v = coins; this.skipInterstitial = true; this.addCoins(coins, false); this.sound.play('coin'); return true; }
 
   // günlük / görev / başarı
   canClaimDaily() { Clock.tick(); return Clock.trusted() && dayKey() > this.save.data.daily.lastClaim; }
@@ -764,7 +767,7 @@ export class Game {
       if (t.ad && !(await this.requestAd('supply-' + t.id))) return false;
       const d = this.save.data; if (d.supply.claimed[t.id] || d.supply.day !== dayKey()) return false;
       d.supply.claimed[t.id] = true; d.supply.nextAt = Clock.now() + SUPPLY.gapMs;
-      this.addCoins(t.coins, false); this.save.save(true); this.sound.play('coin'); this.ui.toast(`+${t.coins} jeton!`, 'good');
+      if (t.ad) d.activity.at(-1).v = t.coins; this.addCoins(t.coins, false); this.save.save(true); this.sound.play('coin'); this.ui.toast(`+${t.coins} jeton!`, 'good');
       return true;
     } finally { this.supplyTx = false; }
   }
@@ -791,7 +794,7 @@ export class Game {
       for (; idx < WHEEL.segments.length - 1; idx++) { r -= WHEEL.segments[idx].w; if (r < 0) break; }
       const seg = WHEEL.segments[idx];
       if (mode === 'free') d.wheel.free++; else d.wheel.ad++;
-      d.wheel.last = seg.id;
+      d.wheel.last = seg.id; this.track('wheel', seg.power ? seg.power[0] : '', seg.coins || seg.power[1]);
       if (seg.coins) this.addCoins(seg.coins, false); if (seg.power) d.powerups[seg.power[0]] = Math.min(999, d.powerups[seg.power[0]] + seg.power[1]);
       this.save.save(true); this.renderPowerBar?.();
       return { index: idx, seg };
@@ -856,7 +859,7 @@ export class Game {
     const pk = PACKS.find((x) => x.id === id); if (!pk) return false;
     if (!this.spendCoins(pk.price)) return false;
     const d = this.save.data; for (const [k, n] of Object.entries(pk.items)) d.powerups[k] = Math.min(999, (d.powerups[k] || 0) + n);
-    this.save.save(true); this.renderPowerBar(); this.sound.play('unlock'); this.ui.toast(`${pk.name} satın alındı!`, 'good'); return true;
+    this.track('pack', pk.name, pk.price); this.save.save(true); this.renderPowerBar(); this.sound.play('unlock'); this.ui.toast(`${pk.name} satın alındı!`, 'good'); return true;
   }
   effectiveTempSlots() {
     return [...new Set([...this.save.data.temp.slots,...(this.adSlotLevel===this.levelN?this.adSlots:[])])];

@@ -21,6 +21,7 @@ export const defaults = () => ({
   best: {},
   lb: { week: '', levels: {} },
   inboxDone: [],
+  activity: [],        // son oyun etkinlikleri { t: zaman, k: tür, p: ayrıntı, v: sayı } (yönetim panelinde görünür)
   ads: { since: 0, nextAt: 4, last: 0, removed: false, offers: 0, offerDay: '', offerLevel: 0 },
   notif: { enabled: false, asked: false },
   supply: { day: '', claimed: {}, nextAt: 0 },
@@ -68,6 +69,7 @@ export function sanitize(raw) {
   out.premium = { owned: obj(obj(r.premium).owned) };
   const cu = obj(r.cur); out.cur = { level: num(cu.level, 0), fails: num(cu.fails, 0, 0, 999), rescues: num(cu.rescues, 0, 0, 999), startedAt: num(cu.startedAt, 0, 0, 4e12) };
   out.inboxDone = Array.isArray(r.inboxDone) ? r.inboxDone.filter((x) => typeof x === 'string').slice(-200) : [];
+  out.activity = Array.isArray(r.activity) ? r.activity.filter((x) => x && typeof x.k === 'string').slice(-30).map((x) => ({ t: num(x.t, 0, 0, 4e12), k: x.k.slice(0, 12), p: str(x.p, '').slice(0, 24), v: num(x.v, 0) })) : [];
   const ad = obj(r.ads); out.ads = { since: num(ad.since, 0, 0, 999), nextAt: num(ad.nextAt, 4, 3, 9), last: num(ad.last, 0, 0, 4e12), removed: ad.removed === true, offers: num(ad.offers, 0, 0, 99), offerDay: str(ad.offerDay, ''), offerLevel: num(ad.offerLevel, 0, 0, 1e6) };
   const nf = obj(r.notif); out.notif = { enabled: nf.enabled === true, asked: nf.asked === true };
   const st = obj(r.stats); out.stats = {}; for (const k of Object.keys(d.stats)) out.stats[k] = num(st[k], 0);

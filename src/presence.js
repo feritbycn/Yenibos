@@ -28,7 +28,7 @@ export class Presence {
     this.isBusy = opts.isBusy || (() => false); // reklam açıkken "çevrimdışı" yazma
     this.google = opts.google || null;          // yerel Google giriş eklentisi
     this.watch = opts.watch || null;            // realtime.js watchGrants
-    this.idToken = ''; this.idExp = 0; this.timer = null; this.busy = null; this.lastAt = 0; this.sentLevel = 0;
+    this.idToken = ''; this.idExp = 0; this.timer = null; this.busy = null; this.lastAt = 0; this.sentLevel = 0; this.sentAct = 0;
     this.deferred = false; this.signing = false; this.cloudReady = false; this.unwatch = null;
     try { this.cred = JSON.parse(this.store.getItem(LS_KEY)) || {}; } catch { this.cred = {}; }
   }
@@ -49,7 +49,8 @@ export class Presence {
     this.beat(true).then(() => { this._listen(); this._cloudCheck(); });
     this.timer = setInterval(() => {
       if (!this.unwatch) this._listen();
-      if (this.save.data.level !== this.sentLevel ? this.now() - this.lastAt > 5000 : this.now() - this.lastAt >= this.cfg.everyMs) { const up = this.save.data.level !== this.sentLevel; this.beat(true).then((ok) => { if (ok && up) this.backup(); }); }
+      const fresh = this.save.data.level !== this.sentLevel || this._act() !== this.sentAct;   // seviye atladı ya da reklam izledi: hemen bildir
+      if (this.now() - this.lastAt >= (fresh ? 5000 : this.cfg.everyMs)) { const up = this.save.data.level !== this.sentLevel; this.beat(true).then((ok) => { if (ok && up) this.backup(); }); }
     }, 5000);
   }
   _sleep() {
@@ -62,6 +63,7 @@ export class Presence {
     try { this.unwatch = this.watch({ cfg: this.cfg, uid: this.cred.uid, getToken: (force) => { if (force) this.idExp = 0; return this._token().catch(() => ''); }, onPending: () => this.beat(true) }); } catch { this.unwatch = null; }
   }
   _unlisten() { try { this.unwatch?.(); } catch { /* yok say */ } this.unwatch = null; }
+  _act() { return this.save.data.activity?.at(-1)?.t || 0; }
   /** Ana menüye dönüldü: oyun sırasında bekletilen seviye değişikliği varsa şimdi uygula. */
   onMenu() { if (this.deferred) { this.deferred = false; this.beat(true); } }
 
@@ -100,6 +102,8 @@ export class Presence {
       level: fint(d.level), coins: fint(d.coins),
       stars: fint(Object.values(d.completed || {}).reduce((a, b) => a + (Number(b) || 0), 0)),
       powerups: { mapValue: { fields: Object.fromEntries(SHARED_POWERS.map((k) => [k, fint(d.powerups?.[k] || 0)])) } },
+      ads: fint(d.stats?.ads || 0),
+      log: { arrayValue: { values: (d.activity || []).slice(-30).map((x) => ({ mapValue: { fields: { t: fint(x.t), k: { stringValue: x.k }, p: { stringValue: x.p }, v: fint(x.v) } } })) } },
       online: { booleanValue: online }, google: { booleanValue: this.signedIn },
     };
     const stamp = (fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' });
@@ -134,14 +138,14 @@ export class Presence {
     const token = await this._token(); if (!token) return false;
     let got = false;
     if (this.cred.created && online) { try { got = await this._grants(token); } catch { /* sonraki sinyalde */ } }
-    const level = this.save.data.level;
+    const level = this.save.data.level, act = this._act();
     const send = (create) => this._post(ROOT + this._path('').slice(0, -1) + ':commit', this._write(create, online), { authorization: 'Bearer ' + token });
     let r = await send(!this.cred.created);
     // Kayıt zaten var (ilk yanıt yolda kaybolmuş) ya da silinmiş: diğer yolla bir kez daha dene.
     if (!r.ok && [400, 403, 404, 409].includes(r.status)) r = await send(!!this.cred.created);
     if (!r.ok) return false;
     if (!this.cred.created) { this.cred.created = true; this._keep(); }
-    this.lastAt = this.now(); this.sentLevel = level;
+    this.lastAt = this.now(); this.sentLevel = level; this.sentAct = act;
     if (got) this.backup();
     return true;
   }
