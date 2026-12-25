@@ -1,16 +1,17 @@
 // Oyun denetleyicisi: motor + sahne + arayüz + ekonomi + eğitim entegrasyonu.
 import { GameScene } from './scene.js';
 import * as E from './engine.js';
-import { getLevel } from './levels.js';
+import { getLevel, prefetchLevel } from './levels.js';
+import { isHard, SCENARIOS } from './levelgen.js';
 import { solve } from './solver.js';
-import { Save, sanitize } from './save.js';
+import { Save } from './save.js';
 import { Sound } from './audio.js';
 import { AdService } from './ads.js';
 import { IapService } from './iap.js';
 import { UI, diffLabel } from './ui.js';
 import { Tutorial } from './tutorial.js';
 import { ico } from './icons.js';
-import { SUPPLY, WHEEL, OFFER, PREMIUM, PREMIUM_DAILY_BONUS, UNLOCKS, PRICES, COLORS, ADS, IAP, CONV_LIMIT, MAX_REVIVES, BACKEND, WEEKLY_CHEST, PACKS, INTERSTITIAL, REMOVE_ADS } from './config.js';
+import { SUPPLY, WHEEL, OFFER, PREMIUM, PREMIUM_DAILY_BONUS, UNLOCKS, PRICES, COLORS, ADS, IAP, SPEEDS, MAX_REVIVES, BACKEND, WEEKLY_CHEST, PACKS, INTERSTITIAL, REMOVE_ADS, VIP_EXTRA_PER_LEVEL, ADS_START_LEVEL, HARD_BONUS } from './config.js';
 import { Notifier } from './notify.js';
 import { makeRng } from './rng.js';
 import { createBackend } from './backend.js';
@@ -20,13 +21,8 @@ import { starsForMoves, starsForExtra, levelScore } from './clockmath.js';
 import { SHOP, DAILY_REWARDS, POWER_INFO, ACHIEVEMENTS, ensureDailyQuests, questDef, dayKey, dayDiff } from './economy.js';
 
 const $ = (s) => document.querySelector(s);
-const POWER_BAR = [
-  ['hint', 'İpucu', 'hint'], ['call', 'Çağır', 'call'], ['shuffle', 'Karıştır', 'shuffle'], ['vipcall', 'VIP', 'vip'], ['shop', 'Mağaza', 'shop'],
-];
+const POWER_BAR = [['hint', 'İpucu', 'hint'], ['undo', 'Geri Al', 'undo'], ['call', 'Çağır', 'call'], ['shuffle', 'Karıştır', 'shuffle'], ['vipcall', 'VIP', 'vip']];
 const unlockOf = (k) => UNLOCKS[k] || 1;
-
-/** Karşılığı tek hak olan reklam yerleri. */
-const AD_GIVES = { 'offer-power': 'vip', 'color-shuffle': 'shuffle', 'extra-slot': 'extraSlot', 'call-pick': 'call', convert: 'convert', 'revive-undo': 'undo' };
 
 export class Game {
   constructor(opts = {}) {
@@ -37,12 +33,11 @@ export class Game {
     this.ui = new UI(this);
     this.ads = new AdService(this.ui); this.updater = new Updater(this); queueMicrotask(() => this.ads.warm({ interstitial: !this.save.data.ads?.removed })); this.iap = new IapService(this); this.notifier = new Notifier(this); this.skipInterstitial = false;
     const d = this.save.data;
-    this.sound.setSound(d.settings.sound); this.sound.setVibe(d.settings.vibe);
+    this.sound.setSound(d.settings.sound); this.sound.setVibe(d.settings.vibe); this.sound.setMusic(d.settings.music); this.speedIdx = 0;
     this.scene = new GameScene($('#stage'), { quality: d.settings.quality, preserve: !!opts.preserve });
     this.tut = new Tutorial(this);
     this.phase = 'menu'; this.paused = false; this.adOpen = false; this.mode = null;
-    this.adSlotLevel = null; this.adSlots = []; this.adSlotPending = false;
-    this.levelCache = new Map(); this.snapshots = []; this.hintTimer = null;
+    this.levelCache = new Map(); this.hintTimer = null; this.scene.noShake = d.settings.shake === false;
     ensureDailyQuests(this.save); this.save.save();
     this.bindScene(); this.bindHud();
     this.ui.bindMenu();
@@ -81,28 +76,6 @@ export class Game {
     }
     this.renderPowerBar();
   }
-  /** Buluttaki kaydı bu telefona yükler ve oyunu yeniden açar. */
-  async restoreSave(json, done) {
-    let d; try { d = sanitize(JSON.parse(json)); } catch { this.ui.toast('Buluttaki kayıt okunamadı.', 'bad'); return; }
-    this.save.data = d; this.save.save(true); await done?.(); location.reload();
-  }
-  /** Yönetim panelinden gelen değişiklik. coins/powerups = fark (+/-), level = yeni seviye. true: sunucudan silinebilir. */
-  applyGrant(g) {
-    const d = this.save.data;
-    if (d.inboxDone.includes(g.id)) return true;
-    if (g.level > 0 && this.phase !== 'menu') return false;      // seviye oyun ortasında değişmez; menüye dönünce uygulanır
-    const int = (v) => (Number.isFinite(v) ? Math.trunc(v) : 0), parts = []; let minus = false;
-    const add = (v, name) => { if (v > 0) parts.push(`+${v} ${name}`); else if (v < 0) minus = true; };
-    const c = int(g.coins); if (c) { d.coins = Math.min(1e9, Math.max(0, d.coins + c)); if (c > 0) d.stats.coinsEarned += c; add(c, 'jeton'); }
-    for (const [k, v0] of Object.entries(g.powerups || {})) { const v = int(v0); if (v && Object.hasOwn(d.powerups, k)) { d.powerups[k] = Math.min(999, Math.max(0, d.powerups[k] + v)); add(v, POWER_INFO[k]?.name || k); } }
-    const lv = int(g.level); if (lv > 0) d.level = Math.min(100000, lv);
-    d.inboxDone.push(g.id); this.save.save(true);
-    this.ui.setCoins(d.coins, true); this.renderPowerBar();
-    if (this.phase === 'menu') { if (lv > 0 && !this.ui.hasModal) this.goMenu(); else this.ui.renderMenu(); }
-    if (parts.length) { this.ui.toast(`Hediye geldi: ${parts.join(', ')}`, 'good'); this.sound.play('coin'); }
-    else if (minus || lv > 0) this.ui.toast('Hesabın güncellendi.');
-    return true;
-  }
   /** Günlük giriş: zamana güvenilebiliyorsa bu haftanın giriş günlerine bugünü işler. */
   recordLogin() {
     if (!Clock.trusted()) return;
@@ -118,23 +91,23 @@ export class Game {
     this.save.save(true); this.sound.play('coin'); this.ui.toast(`Haftalık sandık: +${WEEKLY_CHEST.coins} jeton, +${WEEKLY_CHEST.power[1]} ${POWER_INFO[WEEKLY_CHEST.power[0]].name}!`, 'good'); this.ui.renderMenu(); return true;
   }
 
-  peekLevel(n) { if (!this.levelCache.has(n)) this.levelCache.set(n, getLevel(n)); return this.levelCache.get(n); }
+  peekLevel(n) { prefetchLevel(n + 1); if (!this.levelCache.has(n)) this.levelCache.set(n, getLevel(n)); return this.levelCache.get(n); }
 
   bindScene() {
     const sc = this.scene;
-    sc.sfx = (n) => this.sound.play(n);
+    sc.sfx = (n, v) => this.sound.play(n, v);
     sc.onBusTap = (id) => this.handleTap(id);
-    sc.onTapRejected = (id) => { this.ui.toast('Önce parmağın gösterdiği otobüsü sürükle.'); sc.shakeBus(id); this.sound.play('error'); };
+    sc.onTapRejected = (id) => { this.ui.toast('Önce parmağın gösterdiği araca dokun.'); sc.shakeBus(id); this.sound.play('error'); };
     sc.onSlotTap = (i) => this.handleSlotTap(i);
     sc.onIdle = () => this.onIdle();
-    sc.onBoarded = (color, bus) => { const s = this.save.data.stats; s.passengers++; this.emit('passenger', 1, false); this.refreshProgress(); void bus; };
+    sc.onBoarded = () => { this.save.data.stats.passengers++; this.emit('passenger', 1, false); this.refreshProgress(); };
     sc.onBusDepart = () => { this.save.data.stats.buses++; this.emit('busFull', 1, false); };
-    sc.onBusArrive = (b) => { if (b.slot === 'V' && !this.vipCounted) { this.vipCounted = true; this.save.data.stats.vip++; this.emit('vip', 1); this.ui.toast('VIP otobüs kendi rengindeki yolcuları kuyruğun her yerinden alır!', 'good'); } };
+    sc.onBusArrive = (b) => { if (b.slot === 'V' && !this.vipCounted) { this.vipCounted = true; this.save.data.stats.vip++; this.emit('vip', 1);  } };
   }
 
   // ---------------------------------------------------------------- HUD
   bindHud() {
-    $('#btnPause').innerHTML = ico('pause', 26);
+    $('#btnPause').innerHTML = ico('gear', 26);
 
     $('#btnPause').addEventListener('click', () => { if (this.phase !== 'play') return; this.sound.play('click'); this.pause(); });
     $('#hudCoins').addEventListener('click', () => { if (this.phase === 'play') { this.sound.play('click'); this.ui.shop('power'); } });
@@ -143,31 +116,29 @@ export class Game {
   }
 
   renderPowerBar() {
-    const d = this.save.data;
+    this.refreshPad(); const d = this.save.data; const x = SPEEDS[this.speedIdx];
     $('#powerBar').innerHTML = POWER_BAR.map(([k, name, ic]) => {
-      let cnt = '';
-      if (k === 'shop') return `<button class="pw shop" data-p="shop" aria-label="Mağaza"><span class="btn">${ico('shop', 28)}</span><span class="cnt ad" style="visibility:hidden">.</span><span>Mağaza</span></button>`;
-      if (!this.isUnlocked(k)) return `<button class="pw ${k} locked" data-p="${k}" aria-label="${name} (kilitli)"><span class="btn">${ico(ic, 28)}<i class="lk">${ico('lock', 16)}</i></span><span class="cnt lv">Sv ${unlockOf(k)}</span><span>${name}</span></button>`;
-      if (['undo', 'hint', 'recall', 'call', 'convert', 'vipcall', 'shuffle'].includes(k)) { const n = d.powerups[k === 'vipcall' ? 'vip' : k]; cnt = `<span class="cnt ${n ? '' : 'zero'}">${n || '+'}</span>`; }
-      else cnt = `<span class="cnt ad">${ico('ad', 12)}</span>`;
-      return `<button class="pw ${k}" data-p="${k}" aria-label="${name}"><span class="btn">${ico(ic, 28)}</span>${cnt}<span>${name}</span></button>`;
-    }).join('');
+      if (!this.isUnlocked(k)) return `<button class="pw ${k} locked" data-p="${k}" aria-label="${name} (Seviye ${unlockOf(k)}'de açılır)"><b>Sv ${unlockOf(k)}</b><i class="lk">${ico('lock', 15)}</i></button>`;
+      const n = d.powerups[k === 'vipcall' ? 'vip' : k];
+      return `<button class="pw ${k}" data-p="${k}" aria-label="${name}">${ico(ic, 26)}<span>${name}</span><i class="cnt ${n ? '' : 'zero'}">${n || '+'}</i></button>`;
+    }).join('') + `<button class="pw speed ${x > 1 ? 'fast' : ''}" data-p="speed" aria-label="Oyun hızı"><b>x${x}</b><em><i></i><i></i></em></button>`;
   }
+  /** VIP pistinin sahnedeki durumu: 6. seviyeye kadar kilitli, sonra hak sayısıyla. */
+  refreshPad() { const n = this.phase === 'menu' ? this.save.data.level : this.levelN; this.scene.setVipPad({ locked: !(n >= unlockOf('vipcall')), level: unlockOf('vipcall'), count: this.save.data.powerups.vip }); }
+  toggleSpeed() { this.speedIdx = (this.speedIdx + 1) % SPEEDS.length; this.scene.setSpeed(SPEEDS[this.speedIdx]); this.sound.setTempo(SPEEDS[this.speedIdx] > 1 ? 1.25 : 1); this.sound.play('whoosh'); this.renderPowerBar(); }
 
   refreshHud() {
     const lvl = this.lvl; if (!lvl) return;
-    $('#lvlName').textContent = 'SEVİYE ' + this.levelN;
-    $('#lvlDiff').textContent = (lvl.special ? 'MEYDAN OKUMA' : diffLabel(lvl.difficulty)) + (lvl.stages.length > 1 ? ` · AŞAMA ${this.stageIdx + 1}/${lvl.stages.length}` : '');
+    $('#lvlName').textContent = 'Seviye ' + this.levelN; document.getElementById('app').classList.toggle('hard-level', ['hard', 'super'].includes(lvl.difficulty));
+    $('#lvlDiff').textContent = diffLabel(lvl.difficulty) + (lvl.stages.length > 1 ? ` ${this.stageIdx + 1}/${lvl.stages.length}` : '');
     this.ui.setCoins(this.save.data.coins);
     this.renderPowerBar(); this.refreshProgress(); this.refreshChips();
   }
 
   refreshProgress() {
-    if (!this.lvl || !this.state) return;
-    const total = this.lvl.stages.reduce((a, s) => a + s.queue.length, 0);
-    const done = this.prevPassengers + this.state.qi;
-    $('#progBar').style.width = (total ? (done / total) * 100 : 0) + '%';
-    $('#progTxt').textContent = `${done}/${total} yolcu`;
+    const s = this.state; if (!this.lvl || !s) return;
+    const all = this.totalAll || s.total, dn = (this.prevPassengers || 0) + s.done; const k = all ? dn / all : 0; $('#progBar').style.width = (k * 100).toFixed(1) + '%';
+    const left = all - dn; const el = $('#progTxt'); if (el._v !== left) { el._v = left; el.innerHTML = `${ico('people', 14)} ${left}`; }
   }
 
   refreshChips() {
@@ -186,7 +157,7 @@ export class Game {
   }
   /** Şimdiye kadar yapılan fazla hamle = toplam hamle − yola çıkmış (park eden/biten) gerçek otobüs sayısı. */
   extraSoFar() {
-    const launched = (this.prevNormal || 0) + (this.state ? this.state.buses.filter((b) => !b.vip && (b.st === 'parked' || b.st === 'gone')).length : 0);
+    const launched = (this.prevNormal || 0) + (this.state ? this.state.buses.filter((b) => !b.extra && b.st !== 'board' && b.st !== 'garage').length : 0);
     return Math.max(0, (this.moveCount || 0) - launched);
   }
   countMove(id) { this.moveCount++; if (id !== undefined && this.moveLog.length < 400) this.moveLog.push(id); this.refreshStars(); }
@@ -196,15 +167,11 @@ export class Game {
     this.scene.clearGlows();
     if (!m) { b.hidden = true; return; }
     const M = {
-      vip: ['vip', 'VIP NOKTASI', 'Bir <em>otobüs</em> seç', 'Seçtiğin otobüs VIP alanına gelir, rengindeki yolcuları kuyruğun her yerinden alır'],
-      call: ['call', 'ÇAĞIR', 'Çağıracağın <em>otobüsü</em> seç', 'Yolu kapalı olsa bile park alanına gelir'],
-      recall: ['recall', 'GERİ ÇAĞIR', 'Park eden <em>otobüse</em> dokun', ''],
-      convert: ['convert', 'DEĞİŞTİR', 'Bir <em>otobüs</em> seç', ''],
+      vip: ['vip', 'VIP KURTARMA', 'Bir <em>araç</em> seç', 'Önü kapalı olsa da uçar, rengindeki yolcuları her yerden toplar'],
+      call: ['call', 'ÇAĞIR', 'Çağıracağın <em>aracı</em> seç', 'Yolu kapalı olsa bile uçarak park yerine gelir'],
     }[m] || ['hint', '', text, ''];
     b.hidden = false; b.className = 'mode-banner m-' + m; void b.offsetWidth;
     b.innerHTML = `<div class="mb-ico">${ico(M[0], 30)}</div><div class="mb-tx">${M[1] ? `<small>${M[1]}</small>` : ''}<b>${M[2]}</b>${M[3] ? `<span>${M[3]}</span>` : ''}</div><button class="mb-x" data-cancel aria-label="İptal">${ico('x', 18)}</button>`;
-    if (m === 'recall') for (const bus of this.state.buses) if (bus.st === 'parked' && bus.arrived) this.scene.setGlow(bus.id, 0x7dffc0);
-    if (m === 'convert') for (const bus of this.state.buses) if (bus.st === 'board' && !bus.vip) this.scene.setGlow(bus.id, 0xc9a7ff);
     if (m === 'vip') for (const bus of this.state.buses) if (bus.st === 'board') this.scene.setGlow(bus.id, 0xffd45a);
   }
 
@@ -214,10 +181,10 @@ export class Game {
     this.phase = 'menu'; this.paused = false;
     $('#hud').hidden = true; $('#app').classList.add('menu-mode'); $('#menu').hidden = false;
     this.cosApply();
-    const n = this.save.data.level; this.scene.vipLocked = n < unlockOf('vipcall'); const lvl = this.peekLevel(n);
-    this.state = E.makeState(lvl.stages[0], { slotsOpen: Math.min(7, (lvl.slotsBase || 4) + this.save.data.perm.slots) });
-    this.scene.loadStage(this.state); this.lvl = null;
-    this.ui.renderMenu(); this.presence?.onMenu();
+    const n = this.save.data.level; const lvl = this.peekLevel(n);
+    this.state = E.makeState(lvl.stages[0], { slotsOpen: Math.min(7, 4 + this.save.data.perm.slots) });
+    this.scene.setSpeed(1); this.scene.loadStage(this.state); this.lvl = null; $('#app').classList.remove('hard-level');
+    this.ui.renderMenu();
     if (first) setTimeout(() => { if (this.phase === 'menu' && this.canClaimDaily() && !this.ui.hasModal) this.ui.daily(); }, 900);
   }
 
@@ -226,61 +193,66 @@ export class Game {
   startLevel(n) {
     this.ui.closeAll(); this.sound.unlock(); this.setMode(null);
     const d = this.save.data;
-    if(this.adSlotLevel !== n) { this.adSlotLevel=n; this.adSlots=[]; }
-    this.levelN = n; this.scene.vipLocked = !this.isUnlocked('vipcall'); this.lvl = this.peekLevel(n); this.stageIdx = 0; this.assists = 0; this.prevPassengers = 0; this.vipCounted = false; this.paused = false;
-    this.moveCount = 0; this.prevNormal = 0; this.moveLog = []; this.revives = 0; this.neededMoves = this.lvl.stages.reduce((a, st) => a + st.buses.filter((b) => !b.v).length, 0);
-    if (d.temp.level !== n) d.temp = { slotVersion: 2, level: n, slots: [], conv: 0, vipCalls: 0 };
+    this.levelN = n; this.vipExtraUsed = 0; this.lvl = this.peekLevel(n); this.stageIdx = 0; this.assists = 0; this.prevPassengers = 0; this.vipCounted = false; this.paused = false;
+    this.moveCount = 0; this.prevNormal = 0; this.moveLog = []; this.revives = 0; this.neededMoves = this.lvl.stages.reduce((a, st) => a + st.buses.length, 0); this.totalAll = this.lvl.stages.reduce((a, st) => a + st.flow.reduce((x, r) => x + r[1], 0), 0);
+    if (d.temp.level !== n) d.temp = { level: n, slots: [], conv: 0, vipCalls: 0 };
     this.timeLeft = null;           // süre ve hamle sınırı yok
     if (d.cur.level !== n) d.cur = { level: n, fails: 0, rescues: 0, startedAt: Clock.now() };
+    this.grantVipGift(); this.phase = 'play';
     this.cosApply();
     this.beginStage(0, null);
     this.recordLogin();
-    this.phase = 'play';
     $('#menu').hidden = true; $('#hud').hidden = false; $('#app').classList.remove('menu-mode');
     this.refreshHud();
     const tutOn = d.tutorial.enabled;
     if (n === 1 && tutOn && !d.tutorial.l1) this.tut.start(1);
-    else this.tut.stop();
-    this.maybeVipIntro();
-    const intro={6:'Kilitli otobüs: aynı numaralı açıcıyı önce çıkar.',10:'Gizemli otobüs: işaretli aracı çıkar, branda kalkıp rengi açılsın.',15:'Tünel: işaretli araç çıkınca yeni otobüs gelir.',20:'Renkli park: yalnızca aynı renkteki araç girebilir.',25:'Anahtar: aynı numaralı kilidi açmak için anahtarlı aracı çıkar.'}[n];
-    if(intro) setTimeout(()=>{if(this.phase==='play'&&this.levelN===n&&!this.ui.hasModal)this.ui.toast(intro,'good');},1800);
-    setTimeout(() => this.maybeHardOffer(), 1200);
+    else { this.tut.stop(); if (n > 1 && !(d.tutorial.v8 && d.tutorial.v9)) setTimeout(() => { if (this.phase === 'play' && !this.ui.hasModal) this.ui.whatsNew(); }, 700); }
+    if (n === 1) d.tutorial.v8 = d.tutorial.v9 = true; this.scene.setSpeed(SPEEDS[this.speedIdx]); this.sound.startMusic();
+    const sc = SCENARIOS[this.lvl.scenario]; if (n >= 6 && this.introFor !== n) { this.introFor = n; this.ui.levelIntro({ n, difficulty: this.lvl.difficulty, hard: isHard(n), scenario: sc?.name, stages: this.lvl.stages.length }); if (isHard(n)) this.sound.play('hard'); }
+    this.maybeVipIntro(isHard(n) ? 2600 : 1500);
+    setTimeout(() => this.maybeHardOffer(), 2800);
     this.save.save();
   }
 
   beginStage(i, prevOpen) {
-    this.finalPending = false; this.pendingTaps = [];
-    const lvl = this.lvl; const stage = lvl.stages[i]; const d = this.save.data;
+    this.finalPending = false; this.pendingTaps = []; this.history = [];
+    void prevOpen; const lvl = this.lvl; const stage = lvl.stages[i]; const d = this.save.data;
     const base = stage.slots ?? lvl.slotsBase ?? 4;
     const state = E.makeState(stage, { slotsOpen: Math.min(7, base + d.perm.slots) });
-    if (prevOpen) prevOpen.forEach((o, k) => { if (o) state.slotOpen[k] = true; });
-    for (const k of this.effectiveTempSlots()) state.slotOpen[k] = true;
-    this.state = state; this.snapshots = []; this.stageIdx = i;
-    this.scene.forceDepart = false;
-    this.scene.loadStage(state, this.effectiveTempSlots());
+    for (const k of d.temp.slots) state.slotOpen[k] = true;
+    this.state = state; this.stageIdx = i;
+    this.scene.loadStage(state, d.temp.slots);
     this.refreshHud();
   }
 
-  /** VIP hakkı tanıtımı: 2. seviyeden itibaren yalnızca BİR kez. (Eğitim sadece 1. seviyededir.) */
-  /** Açılan özelliği (call / vipcall / shuffle) bir kez tanıtır. Önceden VIP tanıtımını görmüş oyuncuya tekrar göstermez. */
-  maybeVipIntro() {
+  /** İlk ücretsiz VIP hakkı: yalnızca BİR kez, 6. seviyede. İşaret ve hak aynı anda diske yazılır (kapat/aç ya da yeniden başlatma çoğaltamaz). */
+  grantVipGift() {
+    const d = this.save.data; this.vipGifted = false; if (d.gifts.vip6 || !this.isUnlocked('vipcall')) return false;
+    d.gifts.vip6 = true; d.powerups.vip++; this.vipGifted = true; this.save.save(true); return true;
+  }
+  /** Yeni açılan özelliği ya da ilk kez karşılaşılan mekaniği bir kez tanıtır. */
+  maybeVipIntro(delay = 1500) {
     const d = this.save.data; const tu = d.tutorial; if (this.tut.active) return;
     if (tu.vip) tu.intro.vipcall = true;
-    const kind = ['call', 'vipcall', 'shuffle'].find((k) => this.levelN >= unlockOf(k) && !tu.intro[k]);
-    if (!kind) return;
+    const st = this.lvl.stages; const has = { tunnel: st.some((s) => s.garages), hidden: st.some((s) => s.buses.some((b) => b.q)), multi: st.length > 1 };
+    const kind = ['vipcall', 'call'].find((k) => this.levelN >= unlockOf(k) && !tu.intro[k]) || ['tunnel', 'hidden', 'multi'].find((k) => has[k] && !tu.intro[k]) || ['undo', 'shuffle'].find((k) => this.levelN > unlockOf(k) && !tu.intro[k]);
+    if (!kind) return; const gifted = this.vipGifted;
     setTimeout(() => {
       if (tu.intro[kind] || this.phase !== 'play' || this.ui.hasModal || this.paused || this.tut.active) return;
       tu.intro[kind] = true; if (kind === 'vipcall') tu.vip = true; this.save.save(true);
-      this.sound.play('unlock'); this.ui.unlockIntro(kind);
-    }, 1200);
+      this.sound.play('unlock'); if (['tunnel', 'hidden', 'multi'].includes(kind)) this.ui.mechanicIntro(kind); else this.ui.unlockIntro(kind, { gifted });
+    }, delay);
   }
 
-  restart() { this.ui.closeAll(); const d = this.save.data; d.temp = { slotVersion: 2, level: this.levelN, slots: [], conv: 0, vipCalls: 0 }; this.startLevel(this.levelN); }
+  restart() { this.ui.closeAll(); const d = this.save.data; d.temp = { level: this.levelN, slots: [], conv: 0, vipCalls: 0 }; this.startLevel(this.levelN); }
   /** Seviye sonu: 4-5 seviyede bir zorunlu (ödülsüz) reklam; arada bir (seyrek) reklamsız teklifi. */
   async nextLevel() {
     try { await this.levelBreak(); } catch { /* reklam/teklif hatası oyunu durdurmaz */ }
     this.startLevel(this.levelN + 1);
   }
+  /** İlk 5 bölümde hiçbir reklam gösterilmez/teklif edilmez. */
+  adsAllowed() { return (this.phase === 'menu' ? this.save.data.level : this.levelN) >= ADS_START_LEVEL; }
+  adOk() { return ADS.mode !== 'off' && this.adsAllowed(); }
   adDue(now = Date.now()) {
     const a = this.save.data.ads;
     return !a.removed && ADS.mode !== 'off' && this.levelN >= INTERSTITIAL.startAfterLevel && a.since >= a.nextAt && now - a.last >= INTERSTITIAL.minGapMs && !this.skipInterstitial;
@@ -297,8 +269,8 @@ export class Game {
       return 'notif';
     }
     if (this.adDue()) {
-      this.adOpen = true; const shown = await this.ads.showInterstitial('level-break'); this.adOpen = false; if (shown) { this.track('adauto'); this.save.save(); }
-      if (shown) { a.since = 0; a.nextAt = INTERSTITIAL.every[0] + Math.floor(Math.random() * (INTERSTITIAL.every[1] - INTERSTITIAL.every[0] + 1)); a.last = Date.now(); }
+      this.adOpen = true; const shown = await this.ads.showInterstitial('level-break'); this.adOpen = false;
+      a.since = 0; a.nextAt = INTERSTITIAL.every[0] + Math.floor(Math.random() * (INTERSTITIAL.every[1] - INTERSTITIAL.every[0] + 1)); if (shown) a.last = Date.now();
       this.save.save(true); return 'ad';
     }
     if (this.removeAdsOfferDue()) {
@@ -321,28 +293,16 @@ export class Game {
     this.scene.update(this.paused ? 0 : dt);
     if (this.phase === 'play') this.tut.update(dt);
     this.moodTick(dt);
-    if (this.pendingTaps?.length && this.phase === 'play' && !this.paused && !this.mode && !this.ui.hasModal && !this.scene.isBusy()) this.handleTap(this.pendingTaps.shift());
+    if (this.pendingTaps?.length && this.phase === 'play' && !this.paused && !this.mode && !this.ui.hasModal && E.freeSlotCount(this.state) > 0) this.handleTap(this.pendingTaps.shift());
     else if (this.pendingTaps?.length && this.phase !== 'play') this.pendingTaps.length = 0;
   }
-  /** Akıllı emoji: oyuncu uzun süre dokunmazsa yolcular sıkılır. Hızlı ve hatasız art arda hamlede "Harika!" gibi övgü. */
-  moodTick(dt) {
-    this.clock = (this.clock || 0) + dt;
-    const active = this.phase === 'play' && !this.paused && !this.adOpen && !this.ui.hasModal && !this.mode && !this.tut.active && this.state;
-    if (!active || this.scene.isBusy()) { this.idleT = 0; this.scene.setMood(null); return; }
-    this.idleT = (this.idleT || 0) + dt;
-    const free = this.state.slotOpen.filter((o, i) => o && this.state.slots[i] === null).length;
-    const t = this.idleT; let e = null;
-    if (t >= 30) e = '😡'; else if (t >= 20) e = '😴'; else if (t >= 12) e = '😒'; else if (t >= 7) e = '🥱';
-    else if (t >= 4 && free <= 1) e = '😰';
-    this.scene.setMood(e);
-  }
+  moodTick(dt) { this.clock = (this.clock || 0) + dt; }
   /** Başarılı hamle: 3 sn içinde art arda hatasız hamleler seri oluşturur. */
   trackStreak() {
     const now = this.clock || 0;
     this.streak = (this.lastMoveAt !== undefined && now - this.lastMoveAt < 3.2) ? (this.streak || 0) + 1 : 1;
-    this.lastMoveAt = now; this.idleT = 0; this.scene.setMood(null);
-    const words = { 3: 'Harika!', 5: 'Süper!', 7: 'Muhteşem!', 10: 'İnanılmaz!' };
-    const w = words[this.streak] || (this.streak > 10 && (this.streak - 10) % 4 === 0 ? 'Efsane!' : null);
+    this.lastMoveAt = now;
+    const w = { 4: 'Hızlısın! ⚡', 7: 'Durdurulamaz! 🔥', 11: 'Efsane! 👑' }[this.streak];
     if (w) { this.ui.praise(w); this.sound.play('coin'); }
   }
   breakStreak() { this.streak = 0; }
@@ -351,76 +311,62 @@ export class Game {
   // ---------------------------------------------------------------- hamleler
   handleTap(id) {
     if (this.phase !== 'play' || this.paused) return;
-    if (this.mode === 'convert') { this.openConvert(id); return; }
     if (this.mode === 'call') { this.openCall(id); return; }
     if (this.mode === 'vip') { this.doVipSend(id); return; }
-    if (this.mode === 'recall') return;
-    const s = this.state; const snap = E.clone(s);
-    const r = E.tap(s, id);
-    this.scene.clearGlows();
+    const s = this.state; const snap = E.clone(s); const r = E.tap(s, id); this.scene.clearGlows();
     if (r.ok) {
-      this.countMove(id); this.trackStreak();
-      this.snapshots.push(snap); if (this.snapshots.length > 40) this.snapshots.shift();
-      this.scene.startDriveToSlot(id, r.slot);
-      this.tut.onMove(id); this.refreshChips();
-      if (s.buses[id].vip) this.ui.toast('VIP otobüs yola çıktı!', 'good');
-    } else if (r.reason === 'locked' || r.reason === 'mystery') {
-      this.countMove(id); this.breakStreak(); this.sound.play('error'); this.scene.shakeBus(id);
-      for(const b of r.blockers) this.scene.flashBus(b,0xffc414,0.9);
-      this.ui.toast(r.reason==='mystery'?'Brandayı açmak için aynı numaralı işaretli aracı çıkar.': 'Kilitli! Aynı numaralı anahtar/açıcı aracı önce çıkar.', 'bad'); this.refreshChips();
+      this.pushHistory(snap); this.countMove(id); this.trackStreak(); this.scene.startDriveToSlot(id, r.slot, r.released); this.scene.reveal(r.revealed); this.scene.idleFired = false; this.tut.onMove(id); this.sound.haptic(14);
     } else if (r.reason === 'blocked') {
-      this.countMove(id); this.breakStreak(); this.idleT = 0;                      // engele çarpmak da hamledir (yıldızı etkiler)
-      this.scene.bump(id, r.blockers); for (const b of r.blockers) this.scene.flashBus(b, 0xff4d4d, 0.7); this.refreshChips();
-      if (s.moveLimit !== null) this.scene.idleFired = false;
+      this.countMove(id); this.breakStreak(); this.scene.bump(id, r.blockers);
     } else if (r.reason === 'noslot') {
-      if (this.scene.isBusy()) { this.queueTap(id); return; }   // yolcular biniyor / otobüs yoldaysa yer açılabilir: sıraya al
-      this.breakStreak(); this.sound.play('error'); this.ui.toast('Uygun park yeri yok! Renkli parklar sadece aynı renge açık.', 'bad'); this.scene.shakeBus(id);
-    } else if (r.reason === 'vipfull') { this.sound.play('error'); this.ui.toast('VIP alanı dolu.', 'bad'); } else if (r.reason === 'limit') { this.scene.idleFired = false; }
+      if (E.pending(s) || this.scene.isBusy()) { this.queueTap(id); return; }   // yer açılabilir: sıraya al
+      this.breakStreak(); this.sound.play('error'); this.ui.toast('Park yerleri dolu! + alanlardan yer açabilirsin.', 'bad'); this.scene.shakeBus(id);
+    }
+  }
+
+  // ---------------------------------------------------------------- son hamleyi geri alma
+  pushHistory(snap) { this.history.push(snap); if (this.history.length > 12) this.history.shift(); }
+  /** VIP / Karıştır / kurtarma harcanınca geçmiş silinir: harcanan hak geri alınıp tekrar kullanılamaz. */
+  clearHistory() { this.history = []; }
+  canUndo() { return !!this.history?.length; }
+  async undoMove(source = 'stock') {
+    if (this.undoTx || !this.state || !['play', 'ended'].includes(this.phase)) return false;
+    if (!this.canUndo()) { this.ui.toast('Geri alınacak hamle yok.'); return false; }
+    this.undoTx = true;
+    try {
+      const d = this.save.data, st = this.state; if (source === 'stock' && d.powerups.undo <= 0) return false;
+      if (source === 'ad') { if (!(await this.requestAd('undo-move'))) return false; if (this.state !== st || !this.canUndo()) { d.powerups.undo++; this.save.save(true); return false; } }
+      const snap = this.history.pop(); snap.slotOpen = st.slotOpen.slice();                // sonradan açılan park yerleri açık kalır
+      this.state = snap; this.pendingTaps = []; this.setMode(null); this.scene.loadStage(snap, d.temp.slots);
+      if (source === 'stock') this.usePower('undo'); else this.assists++;
+      this.sound.play('undo'); this.ui.toast('Son hamle geri alındı', 'good'); this.refreshHud(); return true;
+    } finally { this.undoTx = false; }
   }
 
   /** Sahne meşgulken verilen dokunuşu sıraya alır; sahne boşalınca uygulanır (park yeri boşalıyorsa otobüs çıkar). */
   queueTap(id) {
     const b = this.state.buses[id]; this.pendingTaps ||= [];
     if (!b || b.st !== 'board' || this.pendingTaps.includes(id) || this.pendingTaps.length >= 3) return;
-    this.pendingTaps.push(id); this.scene.flashBus(id, 0x7be26b, 0.35);
+    this.pendingTaps.push(id); this.scene.flashBus(id, 0xffffff, 0.35); this.scene.emote(id, '⏳', 1);
   }
 
   handleSlotTap(i) {
     if (this.phase !== 'play' || this.paused) return;
     const s = this.state;
-    if (this.mode === 'recall') {
-      const id = i === 'V' ? s.vipSlot : s.slots[i];
-      if (id === null || id === undefined) { this.ui.toast('Bu alanda otobüs yok.'); return; }
-      this.doRecall(id); return;
-    }
-    if (i === 'V') { if (!this.isUnlocked('vipcall')) { this.ui.toast(`VIP alanı Seviye ${unlockOf('vipcall')}'de açılır.`); return; } if (this.mode === 'vip') { this.setMode(null); return; } if (s.vipSlot !== null) { this.ui.toast('VIP alanı dolu. Otobüs dolup kalkınca tekrar kullanabilirsin.'); return; } this.sound.play('click'); this.onPower('vipcall'); return; }
+    if (i === 'V') { if (!this.isUnlocked('vipcall')) { this.sound.play('error'); this.ui.toast(`🔒 VIP pisti ${unlockOf('vipcall')}. seviyede açılır.`); return; } if (this.mode === 'vip') { this.setMode(null); return; } this.onPower('vipcall'); return; }
     if (!s.slotOpen[i]) { if (this.tut.active && this.tut.cur?.kind !== 'slot') return; this.sound.play('click'); this.ui.slotOffer(); }
   }
 
   onIdle() {
-    if (this.phase === 'transition') { if (!this.state.buses.some((b) => b.st === 'parked')) { if (this.finalPending) { this.finalPending = false; this.levelComplete(); } else this.nextStage(); } return; }
     if (this.phase !== 'play') return;
-    this.tut.onIdle();
-    const ev = E.evaluate(this.state);
-    if (ev.status === 'won') this.stageDone();
-    else if (ev.status === 'lost') this.fail(ev.reason);
+    this.tut.onIdle(); const ev = E.evaluate(this.state);
+    if (ev.status === 'won') { if (this.stageIdx + 1 < this.lvl.stages.length) this.nextStage(); else this.levelComplete(); } else if (ev.status === 'lost' && !this.scene.isBusy()) this.fail(ev.reason);
   }
 
-  stageDone() {
-    if (this.stageIdx + 1 < this.lvl.stages.length) {
-      this.phase = 'transition'; this.scene.forceDepart = true; this.scene.idleFired = false; this.tut.stop();
-      this.sound.play('coin'); this.ui.toast('Aşama tamamlandı!', 'good');
-      if (!this.state.buses.some((b) => b.st === 'parked')) this.nextStage();
-    } else if (this.state.buses.some((b) => b.st === 'parked')) {
-      // Seviye bitti: park yerinde kalan (yarım) otobüsler de yolcularıyla ayrılsın, sonra sonuç ekranı
-      this.phase = 'transition'; this.finalPending = true; this.scene.forceDepart = true; this.scene.idleFired = false; this.tut.stop();
-    } else this.levelComplete();
-  }
-
+  /** Çok aşamalı bölüm: sıradaki tahta. Geçici park yerleri açık kalır. */
   nextStage() {
-    const prevOpen = this.state.slotOpen.slice(); this.prevPassengers += this.state.queue.length; this.prevNormal += this.state.buses.filter((b) => !b.vip).length;
-    const b = $('#stageBanner'); b.hidden = false; b.textContent = `AŞAMA ${this.stageIdx + 2}/${this.lvl.stages.length}`; setTimeout(() => { b.hidden = true; }, 1800);
-    this.beginStage(this.stageIdx + 1, prevOpen); this.phase = 'play'; this.scene.idleFired = true;
+    this.phase = 'between'; this.setMode(null); this.prevNormal += this.state.buses.filter((b) => !b.extra).length; this.prevPassengers += this.state.total; this.scene.celebrate(); const i = this.stageIdx + 1, lv = this.lvl;
+    setTimeout(() => { if (this.phase !== 'between' || this.lvl !== lv) return; this.phase = 'play'; this.beginStage(i, null); this.ui.levelIntro({ stage: i + 1, stages: lv.stages.length }); this.sound.play('unlock'); }, 1700);
   }
 
   fail(reason) {
@@ -428,27 +374,23 @@ export class Game {
     this.pendingTaps = [];
     this.phase = 'ended'; this.tut.stop(); this.setMode(null); this.sound.play('lose'); this.save.data.cur.fails++; this.save.save();
     const s = this.state;
-    const left = MAX_REVIVES - this.revives; const adOk = ADS.mode !== 'off';
-    const canSlotAd = this.canAdSlot() && adOk && left > 0;
-    setTimeout(() => { if (this.phase === 'ended') this.ui.fail({ reason, canSlotAd, canUndo: this.snapshots.length > 0 && adOk && left > 0, revivesLeft: left, adOk, canVip: this.isUnlocked('vipcall') && s.vipSlot === null && s.buses.some((b) => b.st === 'board') }); }, 600);
+    const left = MAX_REVIVES - this.revives; const adOk = this.adOk();
+    const canSlot = s.slotOpen.some((o) => !o);
+    setTimeout(() => { if (this.phase === 'ended') this.ui.fail({ reason, canSlot, revivesLeft: left, adOk, canVip: s.vipSlot === null && s.buses.some((b) => b.st === 'board') }); }, 600);
   }
   /** Reklam/jetonla devam edildi: hak sayacını artır ve oyunu sürdür. Seviye başına en fazla MAX_REVIVES. */
-  reviveAfter() { this.save.data.cur.rescues++; this.revives++; this.phase = 'play'; this.scene.idleFired = false; this.refreshHud(); }
-  /** Kayıp ekranı: ödüllü reklamla, hâlâ kazanılabilir en son konuma geri dön (en fazla 3 kez). */
-  async reviveUndo() {
-    if (this.revives >= MAX_REVIVES) { this.ui.toast('Geri alma hakkın bitti. Seviyeyi yeniden başlatmalısın.', 'bad'); return false; }
-    if (!this.snapshots.length) { this.ui.toast('Geri alınacak hamle yok.'); return false; }
-    if (!(await this.requestAd('revive-undo'))) return false;
-    const d = this.save.data; let pick = null;
-    while (this.snapshots.length) {                         // geriye doğru, çözülebilir ilk konumu bul
-      const snap = this.snapshots.pop(); pick = snap;
-      const r1 = solve(snap, { useVip: false, maxNodes: 200000 });
-      if (r1.solved || r1.aborted) break;
-      if (solve(snap, { useVip: true, maxNodes: 200000 }).solved) break;
+  reviveAfter(free = false) { this.save.data.cur.rescues++; if (!free) this.revives++; this.phase = 'play'; this.scene.idleFired = false; this.refreshHud(); }
+  /** Kayıp ekranı: park etmiş 2 aracı kalan yolcularıyla doldurup gönderir. Yolcular banttan/kuyruktan alınır; sayılar bozulmaz. */
+  async reviveClear(pay = 'ad') {
+    if (this.revives >= MAX_REVIVES) { this.ui.toast('Devam hakkın bitti. Seviyeyi yeniden başlatmalısın.', 'bad'); return false; }
+    if (pay === 'ad') { if (!(await this.requestAd('revive-clear'))) return false; } else if (!this.spendCoins(PRICES.revive)) return false;
+    const s = this.state; const ids = s.slots.filter((x) => x !== null); let best = null;
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {        // çözüm bırakan çifti seç
+      const t = E.clone(s); for (const id of [ids[i], ids[j]]) while (E.takeAnywhere(t, id)); E.settle(t);
+      const r = solve(t, { maxNodes: 600 }); const need = [ids[i], ids[j]].reduce((a, id) => a + s.buses[id].seats - s.buses[id].boarded, 0);
+      const sc = (r.solved ? 0 : 1e4) + need; if (!best || sc < best.sc) best = { sc, pair: [ids[i], ids[j]] };
     }
-    for (const k of this.effectiveTempSlots()) pick.slotOpen[k] = true;
-    this.state = pick; this.scene.loadStage(pick, this.effectiveTempSlots()); this.refreshHud(); this.sound.play('whoosh');
-    this.scene.fx.ring(0, -5.2, 0x7dd3ff, 0.5, 5, 0.8);
+    this.clearHistory(); for (const id of best ? best.pair : ids) this.scene.rescueFill(id);
     return true;
   }
 
@@ -457,7 +399,7 @@ export class Game {
     const d = this.save.data, n = this.levelN;
     this.scene.celebrate();
     const { stars, extra, t3, t2 } = starsForMoves(this.moveCount, this.neededMoves);   // yıldız = hamle verimliliği
-    const coins = 15 + stars * 5 + Math.min(15, Math.floor(n / 3));      // jeton zor kazanılır: ~25-45 / seviye
+    const coins = 15 + stars * 5 + Math.min(15, Math.floor(n / 3)) + (HARD_BONUS[this.lvl.difficulty] || 0);      // zor bölüm daha çok kazandırır
     d.completed[n] = Math.max(d.completed[n] || 0, stars);
     d.best[n] = d.best[n] ? Math.min(d.best[n], this.moveCount) : this.moveCount;
     d.level = Math.max(d.level, n + 1);
@@ -466,14 +408,13 @@ export class Game {
     let rewardPower = null;
     if (n % 5 === 0) { rewardPower = ['hint', 'call', 'shuffle', 'vip', 'extraSlot'][(n / 5) % 5]; d.powerups[rewardPower]++; }
     if (n === 1) d.tutorial.l1 = true; if (n === 2) d.tutorial.l2 = true;
-    this.track('win', String(stars), n);
     this.emit('level', 1, false); if (stars === 3) this.emit('threeStar', 1, false);
     this.addCoins(coins, false);
     this.save.save(true);
     // sıralama: puan sunucuda hamle verisinden yeniden hesaplanır
     const entry = { level: n, moves: this.moveCount, needed: this.neededMoves, stars, extra, log: this.moveLog };
     Promise.resolve(this.backend.submitScore(entry)).then(() => this.pushProfile()).catch(() => {});
-    setTimeout(() => this.ui.result({ level: n, stars, coins, canDouble: ADS.mode !== 'off', rewardPower, moves: this.moveCount, needed: this.neededMoves, extra, t3, t2, best: d.best[n], score: levelScore({ stars, extra }) }), 1800);
+    this.sound.duck(2.5); setTimeout(() => this.ui.result({ level: n, stars, coins, canDouble: this.adOk(), hard: isHard(n), bonus: HARD_BONUS[this.lvl.difficulty] || 0, rewardPower, moves: this.moveCount, needed: this.neededMoves, extra, t3, t2, best: d.best[n], score: levelScore({ stars, extra }) }), 1800);
   }
 
   // ---------------------------------------------------------------- ekonomi
@@ -494,7 +435,7 @@ export class Game {
     this.ui.toast(`${it.name} satın alındı ve kullanıma alındı!`, 'good'); this.sound.play('unlock'); return true;
   }
   equip(cat, id) { const d = this.save.data; if (!d.owned[cat].includes(id)) return; d.equipped[cat] = id; this.cosApply(); this.save.save(true); if (this.phase === 'menu') { this.scene.loadStage(this.state); } }
-  buyPower(kind) { const p = POWER_INFO[kind]; if (!this.spendCoins(p.price)) return false; this.save.data.powerups[kind]++; this.track('buy', kind, p.price); this.save.save(); this.renderPowerBar(); this.ui.toast(`+1 ${p.name}`, 'good'); return true; }
+  buyPower(kind) { const p = POWER_INFO[kind]; if (!this.spendCoins(p.price)) return false; this.save.data.powerups[kind]++; this.save.save(); this.save.save(true); this.renderPowerBar(); this.ui.toast(`+1 ${p.name}`, 'good'); return true; }
   async adPower(kind) { if (!(await this.requestAd('power-' + kind))) return false; this.save.data.powerups[kind]++; this.save.save(); this.renderPowerBar(); this.ui.toast(`+1 ${POWER_INFO[kind].name}`, 'good'); return true; }
   buyPermSlot(applyNow = false) {
     const d = this.save.data; const n = d.perm.slots; if (n >= 3) return false;
@@ -503,19 +444,14 @@ export class Game {
     if (this.phase === 'play' && this.state) { const idx = E.unlockSlot(this.state); if (idx >= 0) this.scene.unlockSlotFx(idx, false); }
     this.save.save(true); this.ui.toast('Kalıcı Premium park yeri açıldı!', 'good'); void applyNow; return true;
   }
-  /** Son 30 etkinliği tutar; yönetim paneline presence.js taşır. */
-  track(k, p = '', v = 0) { const d = this.save.data; d.activity.push({ t: Math.round(Clock.now()), k, p, v }); if (d.activity.length > 30) d.activity.splice(0, d.activity.length - 30); }
-  /** Reklamdan kazanılan toplamlar, adBy içinde 'got-' önekiyle tutulur (got-coins, got-vip ...). */
-  adGain(kind, n) { const a = this.save.data.adBy, k = 'got-' + kind; if (n > 0) a[k] = (a[k] || 0) + n; }
   async requestAd(placement) {
+    if (!this.adsAllowed()) { this.ui.toast(`İlk ${ADS_START_LEVEL - 1} bölüm reklamsız! Reklamlı ödüller ${ADS_START_LEVEL}. seviyede açılır.`); return false; }
     if (!this.ads.available()) { this.ui.toast('Reklam servisi hazır değil. Ödül verilmedi.', 'bad'); return false; }
     if (this.adBusy) return false;                       // çift dokunuşta ikinci reklam/ödül olmasın
     this.adBusy = true; this.adOpen = true; let r; try { r = await this.ads.showRewarded(placement); } finally { this.adOpen = false; this.adBusy = false; }
-    if (!r.ok) { this.track(r.reason === 'cancelled' ? 'adskip' : 'aderr', placement); this.save.save(); this.ui.toast(r.reason === 'cancelled' ? 'Reklam tamamlanmadı, ödül verilmedi.' : 'Reklam yüklenemedi. Daha sonra tekrar dene.' + (r.error ? ` (${String(r.error).slice(0, 70)})` : ''), 'bad'); return false; }
+    if (!r.ok) { this.ui.toast(r.reason === 'cancelled' ? 'Reklam tamamlanmadı, ödül verilmedi.' : 'Reklam yüklenemedi. Daha sonra tekrar dene.' + (r.error ? ` (${String(r.error).slice(0, 70)})` : ''), 'bad'); return false; }
     if (!this.ads.consume(r.token)) return false;
-    this.save.data.stats.ads++; this.save.data.adBy[placement] = (this.save.data.adBy[placement] || 0) + 1; this.track('ad', placement);
-    const g = placement.startsWith('power-') ? placement.slice(6) : AD_GIVES[placement]; if (g) this.adGain(g, 1);
-    this.save.save(); return true;
+    this.save.data.stats.ads++; this.save.save(); return true;
   }
   async buyCoinPack(id) {
     const pk = IAP.packs.find((x) => x.id === id); if (!pk) return false;
@@ -523,7 +459,7 @@ export class Game {
     if (r.ok) { this.ui.setCoins(this.save.data.coins, true); this.sound.play('coin'); this.ui.toast(`+${pk.coins} jeton!`, 'good'); return true; }
     this.ui.toast(r.reason === 'unavailable' ? 'Gerçek parayla satın alma bu sürümde kapalı.' : 'Satın alma tamamlanmadı, jeton verilmedi.', 'bad'); return false;
   }
-  async doubleReward(coins) { if (!(await this.requestAd('double-reward'))) return false; this.save.data.activity.at(-1).v = coins; this.adGain('coins', coins); this.skipInterstitial = true; this.addCoins(coins, false); this.sound.play('coin'); return true; }
+  async doubleReward(coins) { if (!(await this.requestAd('double-reward'))) return false; this.skipInterstitial = true; this.addCoins(coins, false); this.sound.play('coin'); return true; }
 
   // günlük / görev / başarı
   canClaimDaily() { Clock.tick(); return Clock.trusted() && dayKey() > this.save.data.daily.lastClaim; }
@@ -572,17 +508,17 @@ export class Game {
   }
   claimAch(id) { const d = this.save.data; const a = ACHIEVEMENTS.find((x) => x.id === id); if (!a || d.ach.claimed[id] || (d.stats[a.stat] || 0) < a.goal) return; d.ach.claimed[id] = true; this.addCoins(a.reward, false); this.sound.play('coin'); this.save.save(true); this.ui.renderMenu(); }
 
-  applySettings() { const s = this.save.data.settings; this.sound.setSound(s.sound); this.sound.setVibe(s.vibe); this.scene.setQuality(s.quality); this.save.save(true); }
-  resetTutorial() { const t = this.save.data.tutorial; t.l1 = false; t.l2 = false; t.vip = false; t.intro = {}; t.enabled = true; this.save.save(true); }
-  resetProgress() { this.adSlots=[]; this.adSlotLevel=null; this.save.reset(); this.sound.setSound(true); this.goMenu(); this.ui.toast('İlerleme sıfırlandı.'); }
+  applySettings() { const s = this.save.data.settings; this.sound.setSound(s.sound); this.sound.setMusic(s.music); this.scene.noShake = s.shake === false; this.sound.setVibe(s.vibe); this.scene.setQuality(s.quality); this.save.save(true); }
+  resetTutorial() { const t = this.save.data.tutorial; t.l1 = false; t.l2 = false; t.vip = false; t.v8 = false; t.v9 = true; t.intro = {}; t.enabled = true; this.save.save(true); }
+  resetProgress() { this.save.reset(); this.sound.setSound(true); this.goMenu(); this.ui.toast('İlerleme sıfırlandı.'); }
 
   // ---------------------------------------------------------------- güçlendiriciler
   isUnlocked(k) { return this.levelN >= unlockOf(k); }
   /** Alt çubuk düğmesi: kilitliyse bilgi verir, mağaza doğrudan açılır, diğerleri onPower'a gider. */
   onPowerTap(k) {
     if (this.phase !== 'play' || this.paused) return;
-    if (k === 'shop') { this.sound.play('click'); this.ui.shop('power'); return; }
-    if (!this.isUnlocked(k)) { this.sound.play('error'); this.ui.toast(`${POWER_INFO[k === 'vipcall' ? 'vip' : k].name} Seviye ${unlockOf(k)}'de açılır.`); return; }
+    if (k === 'speed') { this.toggleSpeed(); return; }
+    if (!this.isUnlocked(k)) { this.sound.play('error'); this.ui.toast(`🔒 ${POWER_INFO[k === 'vipcall' ? 'vip' : k].name} Seviye ${unlockOf(k)}'de açılır.`); return; }
     this.onPower(k);
   }
   onPower(kind) {
@@ -593,165 +529,88 @@ export class Game {
     const d = this.save.data;
     const pk = kind === 'vipcall' ? 'vip' : kind;
     if (kind === 'shuffle') { this.ui.shuffleMenu(); return; }
-    if (['undo', 'hint', 'recall', 'call', 'convert', 'vip'].includes(pk) && d.powerups[pk] <= 0) { this.ui.powerBuy(pk); return; }
-    if (this.scene.isBusy() && kind !== 'hint') { this.ui.toast('Animasyon bitsin, sonra dene.'); return; }
+    if (kind === 'undo' && !this.canUndo()) { this.ui.toast('Geri alınacak hamle yok.'); return; }
+    if (kind === 'vipcall' && this.state.vipSlot !== null) { this.ui.toast('VIP pisti dolu. Araç dolup kalkınca tekrar kullanabilirsin.'); return; }
+    if (['hint', 'call', 'vip', 'undo'].includes(pk) && d.powerups[pk] <= 0) { this.ui.powerBuy(pk); return; }
     switch (kind) {
-      case 'undo': if (this.doUndo()) this.usePower('undo'); break;
       case 'hint': if (this.doHint()) this.usePower('hint'); break;
-      case 'recall': this.setMode('recall', 'Geri çağırmak istediğin park eden otobüse dokun'); break;
-      case 'call': this.setMode('call', 'Çağıracağın otobüse dokun'); this.suggestCall(); break;
-      case 'convert': this.startConvertMode(); break;
-      case 'vipcall': this.startVipMode(); break;
+      case 'call': this.setMode('call'); this.suggestCall(); break;
+      case 'undo': this.undoMove('stock'); break;
+      case 'vipcall': this.ui.vipMenu(); break;
       default: break;
     }
   }
-  usePower(kind) { const d = this.save.data; if (d.powerups[kind] > 0) d.powerups[kind]--; this.assists++; this.save.save(); this.renderPowerBar(); }
+  usePower(kind) { const d = this.save.data; if (d.powerups[kind] > 0) d.powerups[kind]--; this.assists++; this.save.save(true); this.renderPowerBar(); }
 
-  doUndo() {
-    if (!this.snapshots.length) { this.ui.toast('Geri alınacak hamle yok.'); return false; }
-    const snap = this.snapshots.pop(); const d = this.save.data;
-    for (const k of this.effectiveTempSlots()) snap.slotOpen[k] = true;
-    this.state = snap; this.scene.loadStage(snap, this.effectiveTempSlots()); this.refreshHud(); this.sound.play('whoosh');
-    this.scene.fx.ring(0, -5.2, 0x7dd3ff, 0.5, 5, 0.8);
-    return true;
-  }
+  /** İpucu yalnızca çözücüden gelir. Kazandıran hamle yoksa hak harcanmaz ve oyuncuya açıkça söylenir. */
   doHint() {
-    const r = solve(this.state, { useVip: false, maxNodes: 250000 });
-    if (!r.solved || !r.order.length) { this.ui.toast('Bu durumda çözüm yok. Geri al ya da yeniden başla!', 'bad'); return false; }
-    this.scene.clearGlows(); this.scene.setGlow(r.order[0], 0xffe066); this.sound.play('unlock');
+    const s = this.state, known = this.lvl.stages[this.stageIdx].par; let r = solve(s, { maxNodes: 1500, known }); if (!r.solved && r.aborted) r = solve(s, { maxNodes: 12000 });
+    if (!r.solved || !r.order.length) {
+      if (!r.solved) { this.ui.toast(r.aborted ? 'Şu an kesin bir çözüm bulunamadı. Hakkın harcanmadı.' : 'Bu durumdan yardımsız kazanılamaz! Geri Al, VIP ya da ek park yeri dene. Hakkın harcanmadı.', 'bad'); this.sound.play('error'); } return false;
+    }
+    const id = r.order[0]; this.scene.clearGlows(); this.scene.setGlow(id, 0xffe066); this.scene.emote(id, '👆', 3); this.sound.play('unlock');
     clearTimeout(this.hintTimer); this.hintTimer = setTimeout(() => this.scene.clearGlows(), 5000);
-    this.ui.toast('Parlayan otobüsü çıkar!', 'good'); return true;
+    this.ui.toast('Parlayan araca dokun!', 'good'); return true;
   }
-  doRecall(id) {
-    const snap = E.clone(this.state);
-    const r = E.recall(this.state, id);
-    if (!r.ok) { this.ui.toast(r.reason === 'occupied' ? 'Başlangıç yeri dolu, geri çağrılamaz.' : 'Bu otobüs geri çağrılamaz.', 'bad'); this.sound.play('error'); return; }
-    this.countMove(id); this.snapshots.push(snap); this.scene.animateRecall(id); this.setMode(null); this.usePower('recall'); this.scene.idleFired = false;
+  /** Bir araç için banttaki uygun yolcu oranı (park etmiş aynı renkler düşülür). */
+  need() {
+    const s = this.state; const c = {}; for (const x of s.ring) if (x >= 0) c[x] = (c[x] || 0) + 1;
+    for (const id of s.slots) if (id !== null) { const b = s.buses[id]; c[b.color] = (c[b.color] || 0) - (b.seats - b.boarded); }
+    return (b) => Math.min(1, Math.max(0, c[b.color] || 0) / b.seats);
   }
-  /** Sıradaki yolcunun renginde, en az engelli otobüsü parlatarak önerir. */
-  suggestCall() {
-    const s = this.state; const c = E.headColor(s); if (c === null) return;
-    let best = null, sc = 1e9;
-    for (const b of s.buses) { if (b.st !== 'board' || b.vip || b.color !== c) continue; const n = E.blockers(s, b).length; if (n < sc) { sc = n; best = b; } }
-    if (best) this.scene.setGlow(best.id, 0xffe066);
-  }
-  /** Çağır modunda bir otobüse dokunuldu: ödeme seçeneklerini göster. */
+  suggestCall() { const f = this.need(); const l = this.state.buses.filter((b) => b.st === 'board').sort((a, b) => f(b) - f(a)).slice(0, 3); for (const b of l) if (f(b) > 0) this.scene.setGlow(b.id, 0xffe066); }
+  /** Çağır modunda araca dokunuldu: hakkı kullan. */
   openCall(id) {
-    const s = this.state; const b = s.buses[id]; const d = this.save.data;
-    if (!b || b.st !== 'board') return;
-    if (b.vip) { this.ui.toast('VIP otobüsler çağrılamaz; VIP için VIP Çağır\'ı kullan.'); return; }
-    if (E.slotFor(s, b) === -1) { this.ui.toast('Park yeri yok! Önce yer aç.', 'bad'); this.sound.play('error'); return; }
-    if (this.scene.isBusy()) { this.ui.toast('Animasyon bitsin, sonra dene.'); return; }
-    if (d.powerups.call > 0) { this.callPick(id, 'item'); return; }
-    const cname = COLORS[b.color]?.name || '';
-    const c = this.ui.modal({
-      title: 'Otobüs Çağır', head: 'purple', onClose: () => { if (this.mode === 'call') this.setMode(null); },
-      body: `<p>Seçtiğin <b>${cname}</b> otobüs (${b.seats} koltuk), önündeki engellere takılmadan park alanına gelir.</p>`,
-      foot: `${d.powerups.call > 0 ? `<button class="btn blue" data-act="item">${ico('call', 22)} Envanterden kullan (${d.powerups.call})</button>` : ''}${ADS.mode !== 'off' ? `<button class="btn gold" data-act="ad">${ico('ad', 22)} Reklam izle</button>` : ''}<button class="btn orange" data-act="coin">${ico('coin', 22)} ${PRICES.call} jeton</button>`,
-    });
-    this.ui.onAct(c, { item: async () => { if (await this.callPick(id, 'item')) c.close(); }, ad: async () => { if (await this.callPick(id, 'ad')) c.close(); }, coin: async () => { if (await this.callPick(id, 'coin')) c.close(); } });
+    const s = this.state, b = s.buses[id], d = this.save.data; if (!b || b.st !== 'board') return;
+    if (d.powerups.call <= 0) { this.setMode(null); this.ui.powerBuy('call'); return; }
+    const r = E.callBus(s, id); if (!r.ok) { this.ui.toast('Park yeri yok! Önce yer aç.', 'bad'); this.sound.play('error'); return; }
+    this.clearHistory(); this.usePower('call'); this.countMove(id); this.setMode(null); this.scene.reveal([id]); this.scene.startFlyToSlot(id, r.slot, r.released); this.scene.reveal(r.revealed); this.scene.idleFired = false;
   }
-  async callPick(id, pay) {
-    const s = this.state; const d = this.save.data; const b = s.buses[id];
-    if (!b || b.st !== 'board' || b.vip || E.slotFor(s, b) === -1) { this.ui.toast('Bu otobüs şu an çağrılamaz.', 'bad'); return false; }
-    if (pay === 'item') { if (d.powerups.call <= 0) return false; }
-    else if (pay === 'ad') { if (!(await this.requestAd('call-pick'))) return false; }
-    else if (!this.spendCoins(PRICES.call)) return false;
-    const snap = E.clone(s); const r = E.callBus(s, id);
-    if (!r.ok) { this.ui.toast('Çağrılamadı.', 'bad'); return false; }
-    if (pay === 'item') d.powerups.call--;
-    this.countMove(id); this.snapshots.push(snap); this.setMode(null); this.scene.startCraneToSlot(r.id, r.slot); this.assists++; this.scene.idleFired = false; this.refreshChips(); this.renderPowerBar(); this.save.save();
-    return true;
-  }
-  doCall() {
-    const snap = E.clone(this.state);
-    const r = E.callMatching(this.state);
-    if (!r.ok) { this.ui.toast(r.reason === 'noslot' ? 'Park yeri yok!' : 'Sıradaki yolcunun renginde otobüs kalmadı.', 'bad'); this.sound.play('error'); return false; }
-    this.countMove(r.id); this.snapshots.push(snap); this.scene.startCraneToSlot(r.id, r.slot); this.refreshChips(); return true;
-  }
-  startConvertMode() {
-    const d = this.save.data;
-    if (d.temp.conv >= CONV_LIMIT) { this.ui.toast('Bu seviyede dönüştürme hakkın bitti.', 'bad'); return; }
-    this.setMode('convert', 'Dönüştürmek istediğin otobüse dokun');
-  }
-  openConvert(id) {
-    const s = this.state; const b = s.buses[id]; const d = this.save.data;
-    if (!b || b.st !== 'board') return;
-    if (b.vip) { this.ui.toast('VIP otobüsler dönüştürülemez.'); return; }
-    if (E.isMystery(s,b)) { this.ui.toast('Önce gizemli otobüsün brandasını aç.'); return; }
-    const colors = [...new Set(s.queue.slice(s.qi))].filter((c) => c !== b.color);
-    this.ui.convertDialog({ id, colors, seats: b.seats, canGrow: !!E.canGrow(s, id), canSeat: E.canAddSeat(s, id), maxSeats: E.capOf(b.len), left: CONV_LIMIT - d.temp.conv });
-  }
-  async applyConvert(id, sel, pay) {
-    if (!sel) return false;
-    const s = this.state; const d = this.save.data;
-    // çözülebilirlik güvencesi: dönüşümü kopya üzerinde dene
-    const test = E.clone(s);
-    if (sel.type === 'color') E.convertColor(test, id, sel.v); else if (sel.type === 'seat') E.addSeat(test, id); else E.grow(test, id);
-    const chk = solve(test, { useVip: false, maxNodes: 150000 });
-    if (!chk.solved && !chk.aborted) { this.ui.toast('Bu dönüşüm seviyeyi çözümsüz yapar, başka seçenek dene.', 'bad'); return false; }
-    if (pay === 'item') { if (d.powerups.convert <= 0) return false; }
-    else if (pay === 'ad') { if (!(await this.requestAd('convert'))) return false; } else if (!this.spendCoins(sel.type === 'seat' ? PRICES.seat : PRICES.convert)) return false;
-    const snap = E.clone(s);
-    const r = sel.type === 'color' ? E.convertColor(s, id, sel.v) : sel.type === 'seat' ? E.addSeat(s, id) : E.grow(s, id);
-    if (!r.ok) { this.ui.toast('Dönüştürme uygulanamadı.', 'bad'); return false; }
-    this.countMove(id); this.snapshots.push(snap);
-    if (sel.type === 'color') this.scene.convertFx(id, 'color'); else this.scene.rebuildBus(id);
-    if (pay === 'item') d.powerups.convert--; d.temp.conv++; this.assists++; this.renderPowerBar(); this.save.save(); this.setMode(null); this.ui.toast(sel.type === 'seat' ? 'Koltuk eklendi!' : 'Otobüs dönüştürüldü!', 'good'); return true;
-  }
-  /** VIP: hak varsa otobüs seçme moduna geç (hak yoksa onPower zaten satın alma penceresini açar). */
   startVipMode() {
     const s = this.state;
-    if (s.vipSlot !== null) { this.ui.toast('VIP alanı dolu. Otobüs dolup kalkınca tekrar kullanabilirsin.'); return false; }
-    if (!s.buses.some((b) => b.st === 'board')) { this.ui.toast('Tahtada otobüs kalmadı.'); return false; }
-    this.setMode('vip', 'VIP alanına göndermek istediğin otobüse dokun');
-    return true;
+    if (s.vipSlot !== null) { this.ui.toast('VIP pisti dolu. Araç dolup kalkınca tekrar kullanabilirsin.'); return false; }
+    if (!s.buses.some((b) => b.st === 'board')) { this.ui.toast('Tahtada araç kalmadı.'); return false; }
+    this.phase = 'play'; this.scene.idleFired = true; this.setMode('vip'); return true;
   }
-  /** VIP otobüs seçildi: yol açıksa sürerek, kapalıysa kanatlanıp uçarak VIP alanına gider; rengindeki yolcuları kuyruğun her yerinden alır. */
+  /** VIP: araç uçarak bandın ortasındaki piste iner; rengindeki yolcuları bandın ve kuyrukların her yerinden toplar. */
   doVipSend(id) {
-    const s = this.state; const b = s.buses[id]; const d = this.save.data;
-    if (!b || b.st !== 'board') return false;
-    if (d.powerups.vip <= 0) { this.setMode(null); this.ui.powerBuy('vip'); return false; }
-    if (this.scene.isBusy()) { this.ui.toast('Animasyon bitsin, sonra dene.'); return false; }
-    const snap = E.clone(s); const r = E.vipSend(s, id);
-    if (!r.ok) { this.ui.toast(r.reason === 'vipfull' ? 'VIP alanı dolu.' : 'Bu otobüs seçilemez.', 'bad'); return false; }
-    d.powerups.vip--; this.assists++;
-    this.countMove(id); this.snapshots.push(snap); this.setMode(null);
-    if (r.blocked) this.scene.startCraneToSlot(id, 'V', { wings: true }); else this.scene.startDriveToSlot(id, 'V');
-    this.sound.play('vip'); this.scene.idleFired = false; this.renderPowerBar(); this.refreshChips(); this.save.save();
-    return true;
+    const d = this.save.data; if (d.powerups.vip <= 0) { this.setMode(null); this.ui.powerBuy('vip'); return false; }
+    const r = E.vipSend(this.state, id); if (!r.ok) { this.ui.toast('Bu araç seçilemez.', 'bad'); return false; }
+    this.clearHistory(); this.usePower('vip'); this.countMove(id); this.setMode(null); this.scene.reveal([id]); this.scene.startFlyToSlot(id, 'V', r.released); this.scene.reveal(r.revealed); this.scene.idleFired = false; return true;
   }
-  /** Kayıp ekranından: VIP ile kurtar (hak varsa seçim moduna, yoksa satın alma penceresine). */
+  extraLeft() { return Math.max(0, VIP_EXTRA_PER_LEVEL - (this.vipExtraUsed || 0)); }
+  /** Ekstra VIP için seçilebilir renkler: [{ color, left, seats, target }]. Eşdeğer araç, bölüm çözülebilir kalacak şekilde seçilir. */
+  extraOptions() { const s = this.state, rem = E.remaining(s); return Object.keys(rem).map(Number).filter((c) => E.vipExtraTargets(s, c).length).map((c) => ({ color: c, left: rem[c] })).sort((a, b) => b.left - a.left); }
+  extraTarget(color) {
+    const s = this.state; const l = E.vipExtraTargets(s, color).sort((a, b) => (s.buses[a].st === 'parked' ? 0 : 1) - (s.buses[b].st === 'parked' ? 0 : 1)); let first = null;
+    for (const id of l.slice(0, 8)) { const t = E.clone(s); if (!E.vipExtra(t, color, id).ok) continue; first ??= id; E.settle(t); if (E.evaluate(t).status === 'won' || solve(t, { maxNodes: 1500 }).solved) return id; }
+    return first ?? l[0];
+  }
+  /** B) Ekstra VIP araç: dışarıdan gelir, seçilen renkten eşdeğer bir aracın kalan yolcularını taşır; eşdeğer araç sistemden çıkar. */
+  doVipExtra(color) {
+    const d = this.save.data, s = this.state; if (d.powerups.vip <= 0) { this.ui.powerBuy('vip'); return false; }
+    if (!this.extraLeft()) { this.ui.toast('Bu bölümde ekstra VIP araç hakkını kullandın.', 'bad'); return false; }
+    const r = E.vipExtra(s, color, this.extraTarget(color)); if (!r.ok) { this.ui.toast(r.reason === 'vipfull' ? 'VIP pisti dolu.' : 'Bu renkte bekleyen araç kalmadı.', 'bad'); return false; }
+    this.vipExtraUsed++; this.clearHistory(); this.usePower('vip'); this.countMove(r.target); this.phase = 'play'; this.setMode(null); this.scene.startVipExtra(r); this.scene.reveal(r.revealed); this.scene.idleFired = false; return true;
+  }
+  /** Kayıp ekranından VIP ile kurtarma (hak yoksa satın alma penceresi). */
   vipRescue() {
-    if (!this.isUnlocked('vipcall')) { this.ui.reshowFail(); return; }
-    // Hak yoksa oyun "bitti" durumunda kalır (yoksa boşta algısı kayıp ekranını tekrar açardı); hak alınınca devam edilir.
-    const go = () => { this.phase = 'play'; this.scene.idleFired = true; this.startVipMode(); };
-    if (this.save.data.powerups.vip > 0) go();
-    else this.ui.powerBuy('vip', { onGot: go, onCancel: () => this.ui.reshowFail() });
+    const go = () => this.ui.vipMenu({ onCancel: () => this.ui.reshowFail() });
+    if (this.save.data.powerups.vip > 0) go(); else this.ui.powerBuy('vip', { onGot: go, onCancel: () => this.ui.reshowFail() });
   }
-  /** Karıştır: kalan otobüslerin yerlerini yeniden dizer; sonuç her zaman çözülebilirdir. */
-  /** Karıştır = renk karıştırma. Kaynak: 'stock' (hak), 'coin' (100 altın), 'ad' (doğrulanmış ödüllü reklam → 1 hak). Hak/altın yalnızca işlem başarılı olunca harcanır. */
+  /** Karıştır: kalan yolcuları yeniden dizer; park etmiş ve yolu açık araçların yolcuları banda gelir. Hak/jeton yalnızca işlem olunca harcanır. */
   async colorShuffle(source) {
-    if (this.shuffleTx) return false;
-    if (this.phase !== 'play' || !this.state) return false;
-    if (this.scene.isBusy()) { this.ui.toast('Animasyon bitsin, sonra dene.'); return false; }
+    if (this.shuffleTx || !this.state || !['play', 'ended'].includes(this.phase)) return false;
     this.shuffleTx = true;
     try {
-      const d = this.save.data; const s = this.state;
+      const d = this.save.data, s = this.state;
       if (source === 'stock' && d.powerups.shuffle <= 0) return false;
-      if (source === 'coin' && d.coins < PRICES.shuffle) { this.ui.toast('Yeterli jetonun yok!', 'bad'); return false; }
-      let granted = false;
-      if (source === 'ad') { if (!(await this.requestAd('color-shuffle'))) return false; d.powerups.shuffle++; granted = true; this.save.save(true); if (this.phase !== 'play' || this.state !== s || this.scene.isBusy()) return false; }
-      const rng = makeRng((this.levelN * 7919 + this.moveCount * 104729 + s.qi * 31 + Date.now()) >>> 0);
-      const map = E.colorShuffleMap(s, rng, COLORS.length);
-      if (!map) { this.ui.toast('Karıştırılacak yeterli renk yok.', 'bad'); return false; }
-      if (source === 'coin') { if (!this.spendCoins(PRICES.shuffle)) return false; } else if (d.powerups.shuffle > 0) d.powerups.shuffle--;
-      void granted;
-      E.applyColorMap(s, map); this.assists++;
-      this.scene.loadStage(s, this.effectiveTempSlots()); this.scene.shuffleFx(); this.sound.play('whoosh');
-      this.scene.fx.ring(0, -5.2, 0xffd34d, 0.5, 6, 0.9);
-      this.ui.toast('Renkler karıştırıldı!', 'good'); this.save.save(true); this.renderPowerBar();
-      return true;
+      if (source === 'ad') { if (!(await this.requestAd('color-shuffle'))) return false; d.powerups.shuffle++; if (this.state !== s) { this.save.save(true); return false; } }
+      if (source === 'coin') { if (!this.spendCoins(PRICES.shuffle)) return false; } else d.powerups.shuffle--;
+      const rng = makeRng((Date.now() ^ (this.levelN * 7919)) >>> 0); let best = null;
+      for (let i = 0; i < 10; i++) { const t = E.clone(s); E.shufflePassengers(t, rng); best = t; if (solve(t, { maxNodes: 900 }).solved) break; }   // mümkünse çözülebilir dizilim
+      this.clearHistory(); s.ring = best.ring; s.feedL = best.feedL; s.feedR = best.feedR; s.li = best.li; s.ri = best.ri; this.assists++;
+      this.scene.shuffleFx(); this.sound.play('shuffle'); this.ui.toast('Yolcular karıştırıldı! 🔀', 'good'); this.save.save(true); this.renderPowerBar(); return true;
     } finally { this.shuffleTx = false; }
   }
   // ---------------------------------------------------------------- günlük ikmal istasyonu
@@ -774,7 +633,7 @@ export class Game {
       if (t.ad && !(await this.requestAd('supply-' + t.id))) return false;
       const d = this.save.data; if (d.supply.claimed[t.id] || d.supply.day !== dayKey()) return false;
       d.supply.claimed[t.id] = true; d.supply.nextAt = Clock.now() + SUPPLY.gapMs;
-      if (t.ad) { d.activity.at(-1).v = t.coins; this.adGain('coins', t.coins); } this.addCoins(t.coins, false); this.save.save(true); this.sound.play('coin'); this.ui.toast(`+${t.coins} jeton!`, 'good');
+      this.addCoins(t.coins, false); this.save.save(true); this.sound.play('coin'); this.ui.toast(`+${t.coins} jeton!`, 'good');
       return true;
     } finally { this.supplyTx = false; }
   }
@@ -801,8 +660,7 @@ export class Game {
       for (; idx < WHEEL.segments.length - 1; idx++) { r -= WHEEL.segments[idx].w; if (r < 0) break; }
       const seg = WHEEL.segments[idx];
       if (mode === 'free') d.wheel.free++; else d.wheel.ad++;
-      d.wheel.last = seg.id; this.track('wheel', seg.power ? seg.power[0] : '', seg.coins || seg.power[1]);
-      if (mode === 'ad') this.adGain(seg.power ? seg.power[0] : 'coins', seg.coins || seg.power[1]);
+      d.wheel.last = seg.id;
       if (seg.coins) this.addCoins(seg.coins, false); if (seg.power) d.powerups[seg.power[0]] = Math.min(999, d.powerups[seg.power[0]] + seg.power[1]);
       this.save.save(true); this.renderPowerBar?.();
       return { index: idx, seg };
@@ -867,31 +725,17 @@ export class Game {
     const pk = PACKS.find((x) => x.id === id); if (!pk) return false;
     if (!this.spendCoins(pk.price)) return false;
     const d = this.save.data; for (const [k, n] of Object.entries(pk.items)) d.powerups[k] = Math.min(999, (d.powerups[k] || 0) + n);
-    this.track('pack', pk.name, pk.price); this.save.save(true); this.renderPowerBar(); this.sound.play('unlock'); this.ui.toast(`${pk.name} satın alındı!`, 'good'); return true;
+    this.save.save(true); this.renderPowerBar(); this.sound.play('unlock'); this.ui.toast(`${pk.name} satın alındı!`, 'good'); return true;
   }
-  effectiveTempSlots() {
-    return [...new Set([...this.save.data.temp.slots,...(this.adSlotLevel===this.levelN?this.adSlots:[])])];
-  }
-  adSlotsLeft() { return Math.max(0,3-(this.adSlotLevel===this.levelN?this.adSlots.length:0)); }
-  canAdSlot() { return this.adSlotsLeft()>0 && !!this.state?.slotOpen.some(o=>!o); }
   async unlockSlot(mode) {
-    const s=this.state, d=this.save.data, level=this.levelN;
-    if(!s?.slotOpen.some(o=>!o)) {this.ui.toast('Tüm park yerleri zaten açık.');return false;}
-    if(this.adSlotPending) return false;
-    if(mode==='ad') {
-      if(!this.canAdSlot()){this.ui.toast('Bu bölümde 3 reklamlı park hakkını kullandın.','bad');return false;}
-      this.adSlotPending=true;
-      try { if(!(await this.requestAd('extra-slot')))return false; }
-      finally {this.adSlotPending=false;}
-      if(this.state!==s||this.levelN!==level||!this.canAdSlot())return false;
-    } else if(mode==='coin') {if(!this.spendCoins(PRICES.extraSlot))return false;}
-    else if(mode==='item') {if(d.powerups.extraSlot<=0)return false;d.powerups.extraSlot--;}
-    else return false;
-    const idx=E.unlockSlot(s);if(idx<0)return false;
-    if(mode==='ad') this.adSlots.push(idx); else d.temp.slots.push(idx);
-    d.stats.slots++;this.emit('slot',1,false);this.assists++;
-    this.scene.unlockSlotFx(idx,true);this.save.save(true);
-    this.ui.toast(mode==='ad'?'Park açıldı! Kalan reklam hakkı: '+this.adSlotsLeft()+'/3':'Ek park yeri açıldı! (sadece bu seviye)','good');this.renderPowerBar();
+    const s = this.state; const d = this.save.data;
+    if (!s.slotOpen.some((o) => !o)) { this.ui.toast('Tüm park yerleri zaten açık.'); return false; }
+    if (mode === 'ad') { if (!(await this.requestAd('extra-slot'))) return false; }
+    else if (mode === 'coin') { if (!this.spendCoins(PRICES.extraSlot)) return false; }
+    else if (mode === 'item') { if (d.powerups.extraSlot <= 0) return false; d.powerups.extraSlot--; }
+    const idx = E.unlockSlot(s); if (idx < 0) return false;
+    d.temp.slots.push(idx); d.stats.slots++; this.emit('slot', 1, false); this.assists++;
+    this.scene.unlockSlotFx(idx, true); this.save.save(true); this.ui.toast('Ek park yeri açıldı! (sadece bu seviye)', 'good'); this.renderPowerBar();
     return true;
   }
 }

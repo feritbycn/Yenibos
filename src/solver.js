@@ -1,157 +1,139 @@
-// Çözücü: park alanı kısıtlı, katı yolcu sırası ve VIP kurallarıyla tam arama (DFS + hafıza).
-import { cellsOf, pathCells, makeState, clone, tap, settle, movableBuses, evaluate } from './engine.js';
-import { SLOTS_TOTAL, QUEUE_WINDOW } from './config.js';
+// Çözücü ve oyuncu benzetimi. "Hangi aracı sırada çıkarayım" aramasını bandın özet modeli üzerinde yapar.
+// Bant durulduğunda sonuç yalnızca renk sayılarına bağlıdır; bu yüzden yerler değil sayılar izlenir (motorla birebir aynı sonuç, testte doğrulanır).
+import { rectOf, lane, hit, tap, settle, evaluate, makeState } from './engine.js';
 
-/**
- * @returns {{solved:boolean, order:number[], nodes:number, aborted:boolean}}
- * order: bus id sırası (hamleler). useVip=false ise VIP araçlar yalnızca engel olarak kalır.
- */
-export function solve(state, { useVip = false, maxNodes = 400000 } = {}) {
-  if (state.mechanics || state.slotColors?.some(c=>c!=null) || state.buses.some(b=>b.st==='tunnel'||b.lockAfter!=null||b.mysteryAfter!=null||b.keyAfter!=null)) return solveSpecial(state,{useVip,maxNodes});
-  const s = clone(state);
-  const cands = s.buses.filter((b) => b.st === 'board' && (useVip || !b.vip));
-  const idx = new Map(cands.map((b, i) => [b.id, i]));
-  const n = cands.length;
-  const occCell = new Map();
-  for (const b of s.buses) if (b.st === 'board') for (const [x, y] of cellsOf(b)) occCell.set(x + ',' + y, b.id);
-  const blockMask = new Array(n).fill(0);
-  const dead = new Array(n).fill(false);
-  for (let i = 0; i < n; i++) {
-    const b = cands[i];
-    for (const [x, y] of pathCells(s, b)) {
-      const o = occCell.get(x + ',' + y);
-      if (o === undefined || o === b.id) continue;
-      if (idx.has(o)) blockMask[i] |= (1 << idx.get(o)); else dead[i] = true;
+const NC = 12;
+export class Sim {
+  constructor(s) {
+    this.s = s; const n = this.n = s.buses.length; this.ringCap = s.ring.length;
+    this.blk = s.buses.map((b) => { if (b.st !== 'board' && b.st !== 'garage') return []; const l = lane(b); return s.buses.filter((o) => o.id !== b.id && !o.extra && hit(l, rectOf(o))).map((o) => o.id); });
+    this.stream = [...s.feedL.slice(s.li), ...s.feedR.slice(s.ri)];
+    this.cap = s.slotOpen.filter(Boolean).length;
+    const cnt = new Int16Array(NC); let fill = 0; for (const c of s.ring) if (c >= 0) { cnt[c]++; fill++; }
+    const st = new Uint8Array(n);                                   // 0 tahtada, 1 tünelde, 2 gitti/park
+    for (const b of s.buses) st[b.id] = b.st === 'board' ? 0 : b.st === 'garage' ? 1 : 2;
+    const parked = s.buses.filter((b) => b.st === 'parked' && b.slot !== 'V').sort((a, b) => a.order - b.order).map((b) => [b.color, b.seats - b.boarded]);
+    if (s.vipSlot !== null) {                                       // VIP araç yolcusunu her yerden alır
+      const v = s.buses[s.vipSlot]; let need = v.seats - v.boarded; const t = Math.min(need, cnt[v.color]); cnt[v.color] -= t; fill -= t; need -= t;
+      this.stream = this.stream.filter((c) => !(c === v.color && need > 0 && need--));
     }
+    this.root = { st, cnt, fill, p: 0, parked, gq: s.garages.map((g) => g.queue.slice()) };
+    this.settle(this.root);
   }
-  const open = s.slotOpen.slice();
-  const slotsInit = s.slots.map((id) => (id === null ? null : { c: s.buses[id].color, b: s.buses[id].boarded, s: s.buses[id].seats }));
-  const vipInit = s.vipSlot === null ? null : { c: s.buses[s.vipSlot].color, b: s.buses[s.vipSlot].boarded, s: s.buses[s.vipSlot].seats };
-  const W = s.win ?? QUEUE_WINDOW;
-  const failed = new Set();
-  let nodes = 0, aborted = false;
-  const order = [];
-
-  function key(mask, q, slots, vip) {
-    let k = mask + '|' + q.join('') + '|';
-    for (let i = 0; i < SLOTS_TOTAL; i++) k += slots[i] ? slots[i].c + ':' + slots[i].b + ':' + slots[i].s + ',' : '-,';
-    if (vip) k += 'v' + vip.c + ':' + vip.b + ':' + vip.s;
-    return k;
-  }
-  /** Motorla birebir aynı kural: kapıdaki ilk W yolcudan (önce en öndeki, sonra en düşük park yeri) biri biner; hiçbiri binemezse VIP en öndekini alır. */
-  function settleSim(q0, slots, vip) {
-    const q = q0.slice();
+  settle(q) {
+    const S = this.stream, C = this.ringCap;
     for (;;) {
-      const n = Math.min(W, q.length);
-      if (n === 0) return { q, vip };
-      let done = false;
-      for (let k = 0; k < n && !done; k++) {
-        const c = q[k];
-        for (let i = 0; i < SLOTS_TOTAL; i++) {
-          const sl = slots[i];
-          if (sl && sl.c === c && sl.b < sl.s) {
-            sl.b++; q.splice(k, 1); done = true;
-            if (sl.b >= sl.s) slots[i] = null;
-            break;
-          }
-        }
-      }
-      if (done) continue;
-      if (vip && vip.b < vip.s) {                       // VIP alanı: kendi rengindeki yolcuyu kuyruğun her yerinden alır
-        const at = q.indexOf(vip.c);
-        if (at >= 0) { vip.b++; q.splice(at, 1); if (vip.b >= vip.s) vip = null; continue; }
-      }
-      return { q, vip };
+      let ch = false;
+      for (const v of q.parked) if (v[1] > 0 && q.cnt[v[0]] > 0) { const t = Math.min(v[1], q.cnt[v[0]]); v[1] -= t; q.cnt[v[0]] -= t; q.fill -= t; ch = true; }
+      while (q.fill < C && q.p < S.length) { q.cnt[S[q.p++]]++; q.fill++; ch = true; }
+      if (!ch) break;
     }
+    q.parked = q.parked.filter((v) => v[1] > 0);
   }
-  function rec(mask, q, slots, vip) {
-    if (q.length === 0) return true;
+  free(q, i) { if (q.st[i] !== 0) return false; for (const o of this.blk[i]) if (q.st[o] === 0) return false; return true; }
+  moves(q) { const out = []; for (let i = 0; i < this.n; i++) if (this.free(q, i)) out.push(i); return out; }
+  play(q, i) {
+    const b = this.s.buses[i];
+    const r = { st: q.st.slice(), cnt: q.cnt.slice(), fill: q.fill, p: q.p, parked: q.parked.map((v) => v.slice()), gq: q.gq.length ? q.gq.map((g) => g.slice()) : q.gq };
+    r.st[i] = 2; if (b.garage >= 0 && r.gq[b.garage].length) r.st[r.gq[b.garage].shift()] = 0;
+    r.parked.push([b.color, b.seats]); this.settle(r); return r;
+  }
+  won(q) { return q.fill === 0 && q.p >= this.stream.length; }
+  lost(q) { return !this.won(q) && q.parked.length >= this.cap; }
+  key(q) { return String.fromCharCode(...q.st) + '|' + q.parked.map((v) => v[0] + ':' + v[1]).sort().join(); }
+  /** Eldeki sıra bu durumdan kazandırıyor mu? */
+  wins(q, order) { for (const i of order) { if (q.st[i] === 2) continue; if (this.lost(q) || !this.free(q, i)) return false; q = this.play(q, i); } return this.won(q); }
+}
+
+/** Kazandıran sıra arar. aborted=true: bütçe doldu, sonuç BİLİNMİYOR (çözülemez demek değildir).
+ *  @returns {{solved:boolean, order:number[], nodes:number, aborted:boolean}} */
+export function solveFrom(sim, root, maxNodes = 6000, failed = new Set()) {
+  const order = []; let nodes = 0, aborted = false;
+  const rec = (q) => {
+    if (sim.won(q)) return true;
+    if (q.parked.length >= sim.cap) return false;
+    const k = sim.key(q); if (failed.has(k)) return false;
     if (++nodes > maxNodes) { aborted = true; return false; }
-    const k = key(mask, q, slots, vip);
-    if (failed.has(k)) return false;
-    const head = q[0];
-    const moves = [];
-    for (let i = 0; i < n; i++) {
-      if (mask & (1 << i) || dead[i]) continue;
-      if (blockMask[i] & ~mask) continue;
-      const b = cands[i];
-      if (b.vip) { if (vip) continue; } else if (!slots.some((sl, j) => open[j] && sl === null)) continue;
-      moves.push(i);
-    }
-    moves.sort((a, b2) => (cands[a].color === head ? 0 : 1) - (cands[b2].color === head ? 0 : 1) || cands[b2].len - cands[a].len);
-    for (const i of moves) {
-      const b = cands[i];
-      const ns = slots.map((x) => (x ? { ...x } : null));
-      let nv = vip ? { ...vip } : null;
-      if (b.vip) nv = { c: 99, b: 0, s: b.seats };
-      else { const j = ns.findIndex((sl, jj) => open[jj] && sl === null); ns[j] = { c: b.color, b: 0, s: b.seats }; }
-      const r = settleSim(q, ns, nv);
-      order.push(b.id);
-      if (rec(mask | (1 << i), r.q, ns, r.vip)) return true;
-      order.pop();
-      if (aborted) return false;
-    }
-    failed.add(k);
-    return false;
-  }
-  const slots0 = slotsInit.map((x) => (x ? { ...x } : null));
-  const r0 = settleSim(s.queue.slice(s.qi), slots0, vipInit ? { ...vipInit } : null);
-  const ok = rec(0, r0.q, slots0, r0.vip);
-  return { solved: ok, order: ok ? order.slice() : [], nodes, aborted };
+    const kids = sim.moves(q).map((i) => {
+      const r = sim.play(q, i); let rem = 0; for (const v of r.parked) rem += v[1];
+      return { i, r, sc: r.parked.length * 1000 + rem - sim.moves(r).length * 6 };
+    }).sort((a, b) => a.sc - b.sc);
+    for (const c of kids) { order.push(c.i); if (rec(c.r)) return true; order.pop(); if (aborted) return false; }
+    failed.add(k); return false;
+  };
+  const solved = rec(root); return { solved, order: solved ? order.slice() : [], nodes, aborted };
+}
+export function solve(state, { maxNodes = 6000, known = null } = {}) {
+  const sim = new Sim(state);
+  if (known && sim.wins(sim.root, known)) return { solved: true, order: known.filter((i) => sim.root.st[i] !== 2), nodes: 0, aborted: false };
+  return solveFrom(sim, sim.root, maxNodes);
 }
 
-// Mechanics-aware search uses the actual engine (including reserved tunnel cells and colored parking).
-function solveSpecial(state,{useVip,maxNodes}) {
-  const initial=clone(state); settle(initial);
-  const tryWitness=clone(initial), witness=[];
-  for (const id of initial.witness || []) {
-    const b=tryWitness.buses[id];
-    if (!b || b.st==='gone'||b.st==='parked') continue;
-    if ((!useVip&&b.vip)||!tap(tryWitness,id).ok) break;
-    witness.push(id); settle(tryWitness);
-  }
-  if (evaluate(tryWitness).status==='won') return {solved:true,order:witness,nodes:1,aborted:false};
-  const failed=new Set(), order=[]; let nodes=0,aborted=false;
-  function dfs(s) {
-    if (evaluate(s).status==='won') return true;
-    if (++nodes>maxNodes) {aborted=true;return false;}
-    const key=JSON.stringify([s.queue.slice(s.qi),s.buses.map(b=>[b.st,b.slot,b.boarded,b.released]),s.moveLimit==null?0:s.moves]);
-    if(failed.has(key))return false;
-    const options=movableBuses(s).filter(b=>useVip||!b.vip).map(b=>{const next=clone(s);tap(next,b.id);settle(next);return {id:b.id,next};}).sort((a,b)=>b.next.qi-a.next.qi);
-    for(const opt of options){order.push(opt.id);if(dfs(opt.next))return true;order.pop();if(aborted)return false;}
-    failed.add(key);return false;
-  }
-  const solved=dfs(initial);return {solved,order:solved?order.slice():[],nodes,aborted};
+// ------------------------------------------------------------------ oyuncu tipleri
+/** slip: düşünmeden rastgele oynama olasılığı; depth: kaç hamle sonrasını hesaplar (0 = yalnızca banda bakar). */
+export const PLAYERS = {
+  random: { name: 'Rastgele', slip: 1, depth: 0 },
+  novice: { name: 'Yeni başlayan', slip: 0.35, depth: 0 },
+  average: { name: 'Ortalama', slip: 0.05, depth: 0 },
+  strategic: { name: 'Stratejik', slip: 0.03, depth: 2, beam: 4, noise: 25 },
+  expert: { name: 'Uzman', slip: 0.01, depth: 4, beam: 4, noise: 12 },
+};
+function greedy(sim, q, mv, rng) {
+  const res = new Int16Array(NC); for (const v of q.parked) res[v[0]] += v[1];
+  let bi = mv[0], best = -1;
+  for (const m of mv) { const b = sim.s.buses[m]; const sc = Math.min(1, Math.max(0, q.cnt[b.color] - res[b.color]) / b.seats) + rng() * 0.15; if (sc > best) { best = sc; bi = m; } }
+  return bi;
+}
+function worth(sim, r) { if (sim.won(r)) return 1e6; if (r.parked.length >= sim.cap) return -1e6; let rem = 0; for (const v of r.parked) rem += v[1]; return -r.parked.length * 100 - rem + sim.moves(r).length * 3; }
+/** En umut verici `beam` dalda `depth` hamle ileriyi hesaplar. */
+function look(sim, q, depth, beam) {
+  let k = sim.moves(q).map((i) => { const r = sim.play(q, i); return { r, w: worth(sim, r) }; }); if (!k.length) return -1e6; k.sort((a, b) => b.w - a.w);
+  if (depth <= 1 || Math.abs(k[0].w) >= 1e5) return k[0].w; let best = -1e7; for (const c of k.slice(0, beam)) best = Math.max(best, Math.abs(c.w) >= 1e5 ? c.w : c.w * 0.3 + look(sim, c.r, depth - 1, beam) * 0.7); return best;
+}
+function choose(sim, q, mv, P, rng) {
+  if (mv.length === 1) return mv[0]; if (rng() < P.slip) return mv[Math.floor(rng() * mv.length)]; if (!P.depth) return greedy(sim, q, mv, rng);
+  const kids = mv.map((i) => { const r = sim.play(q, i); return { i, r, w: worth(sim, r) }; }).sort((a, b) => b.w - a.w).slice(0, P.beam + 2);
+  let bi = kids[0].i, best = -1e9; for (const k of kids) { const w = (Math.abs(k.w) >= 1e5 ? k.w : k.w * 0.3 + look(sim, k.r, P.depth - 1, P.beam) * 0.7) + rng() * P.noise; if (w > best) { best = w; bi = k.i; } } return bi;
+}
+export function playOnce(sim, P, rng, q = sim.root) { for (;;) { if (sim.won(q)) return true; if (q.parked.length >= sim.cap) return false; const mv = sim.moves(q); if (!mv.length) return false; q = sim.play(q, choose(sim, q, mv, P, rng)); } }
+/** Yardımsız kazanma oranı. type: PLAYERS anahtarı. Zorluk hedefleri 'average' (standart oyuncu) içindir. */
+export function playerWinRate(stage, opts, rng, runs = 300, type = 'average') {
+  const sim = new Sim(makeState(stage, opts)); const P = PLAYERS[type]; let w = 0; for (let r = 0; r < runs; r++) if (playOnce(sim, P, rng)) w++; return w / runs;
 }
 
-/** Rastgele (akıllı olmayan) oyuncu simülasyonu: kazanma oranı = zorluk ölçüsü. */
-export function randomWinRate(stage, opts, rng, runs = 200) {
-  let wins = 0;
-  for (let r = 0; r < runs; r++) {
-    const s = makeState(stage, opts);
-    settle(s);
-    for (;;) {
-      const ev = evaluate(s);
-      if (ev.status === 'won') { wins++; break; }
-      if (ev.status === 'lost') break;
-      const mv = movableBuses(s).filter((b) => !b.vip);
-      if (!mv.length) break;
-      const b = mv[rng.int(mv.length)];
-      tap(s, b.id);
-      settle(s);
+/** Kazanma oranı dışındaki zorluk ölçüleri. Çözüm yolu üzerindeki her kararda bütün seçenekler çözücüye sorulur. */
+export function analyze(stage, opts, order, rng, { maxNodes = 1500 } = {}) {
+  const s = makeState(stage, opts), sim = new Sim(s); let q = sim.root; const failed = new Set();
+  let win = 0, lose = 0, unknown = 0, critical = 0, occ = 0, maxOcc = 0, planSum = 0, planN = 0, access = 0, before = 0, after = 0, wrongN = 0;
+  const P = PLAYERS.average;
+  order.forEach((id, step) => {
+    const mv = sim.moves(q); occ += q.parked.length; maxOcc = Math.max(maxOcc, q.parked.length); let w = 0, l = 0;
+    access += mv.filter((m) => q.cnt[s.buses[m].color] >= s.buses[m].seats).length / mv.length;
+    for (const m of mv) {
+      if (m === id) { w++; continue; }
+      const r = sim.play(q, m); if (sim.won(r)) { w++; continue; }
+      const a = sim.lost(r) ? { solved: false, aborted: false } : solveFrom(sim, r, maxNodes, failed);
+      if (a.solved) w++; else if (a.aborted) unknown++; else {
+        l++; let d = 1, z = r; while (!sim.lost(z)) { const k = sim.moves(z).map((i) => sim.play(z, i)).sort((x, y) => worth(sim, y) - worth(sim, x)); if (!k.length) break; z = k[0]; d++; } planSum += d; planN++;       // hatanın kayba dönüşmesi kaç hamle sürüyor
+        if (step < order.length * 0.4 && wrongN < 6) { wrongN++; for (let i = 0; i < 20; i++) { if (playOnce(sim, P, rng, q)) before++; if (playOnce(sim, P, rng, r)) after++; } }
+      }
     }
-  }
-  return wins / runs;
+    win += w; lose += l; if (l > 0 && l >= w) critical++;
+    q = sim.play(q, id);
+  });
+  const n = s.buses.length; const dep = s.buses.map((b) => { const seen = new Set(); const st = [...sim.blk[b.id]]; while (st.length) { const x = st.pop(); if (seen.has(x) || x === b.id) continue; seen.add(x); st.push(...sim.blk[x]); } return seen.size; });
+  return {
+    win, lose, unknown, critical, occupancy: +(occ / order.length).toFixed(2), maxOcc, plan: planN ? +(planSum / planN).toFixed(1) : 0, access: +(access / order.length).toFixed(2),
+    chain: +(dep.reduce((a, b) => a + b, 0) / n).toFixed(1), blocked2: +(dep.filter((d) => d >= 2).length / n).toFixed(2), wrongBefore: wrongN ? +(before / (wrongN * 20)).toFixed(2) : null, wrongAfter: wrongN ? +(after / (wrongN * 20)).toFixed(2) : null,
+  };
 }
 
-/** Yardımcı: verilen sırayı motorda gerçekten oynatıp kazanıp kazanmadığını döndürür. */
+/** Çözüm yolunda aynı anda en çok kaç park yeri dolu kalıyor (hızlı ölçü). */
+export function pressure(stage, opts, order) { const sim = new Sim(makeState(stage, opts)); let q = sim.root, max = 0, sum = 0; for (const i of order) { q = sim.play(q, i); max = Math.max(max, q.parked.length); sum += q.parked.length; } return { max, avg: sum / order.length }; }
+
+/** Verilen sırayı gerçek motorda oynatır. */
 export function replay(stage, opts, order) {
-  const s = makeState(stage, opts);
-  settle(s);
-  for (const id of order) {
-    const r = tap(s, id);
-    if (!r.ok) return { ok: false, at: id, reason: r.reason };
-    settle(s);
-  }
+  const s = makeState(stage, opts); settle(s);
+  for (const id of order) { const r = tap(s, id); if (!r.ok) return { ok: false, at: id, reason: r.reason }; settle(s); }
   return { ok: evaluate(s).status === 'won', state: s };
 }

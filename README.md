@@ -3,21 +3,27 @@
 Özgün bir 3D otobüs/yolcu bulmaca oyunu. **Three.js** (3D) + **Capacitor** (Android sarmalayıcı).
 Referans görsellerdeki oyun türünden esinlenilmiştir; modeller, arayüz, seviyeler ve sesler sıfırdan, özgün yazılmıştır.
 
-> **Durum:** Oyun tarayıcıda tam çalışır ve test edilmiştir. **APK bu ortamda üretilemedi** (Android SDK/Maven sunucularına erişim engelli). Android projesi hazır; APK'yı kendi bilgisayarında 5 dakikada üretirsin (aşağıda). Ayrıntılar: `TEST_RAPORU.md`.
+## Zorluk ve VIP (v9)
+- **Bölümler:** 1–5 ısınma, 6'dan itibaren strateji. 10, 15, 20… özel zor bölüm (ek jeton ödülü, gizli "?" araçlar, 2–3 tünel); 20, 40, 60… iki aşamalı. Ölçümler: `ZORLUK_RAPORU.md`.
+- **Hedefler:** `targetFor(n)`; **yerleşim/bant/senaryo:** `levelParams(n)` ve `SCENARIOS` (`src/levelgen.js`). Değiştirince `npm run levels`. Hedef dışında kalan, çözülemeyen ya da çözücü bütçesi dolan bölüm asla kabul edilmez.
+- **Bant kapasitesi:** `stage.cap` (176 → 132 → 126 → 120 → 108 → 96). Motor, çözücü ve sahne aynı değeri kullanır.
+- **120'den sonrası:** aynı üretici `src/levelworker.js` içinde arka planda çalışır; hazır değilse 50–120 arası doğrulanmış bir bölümün ayna/renk eşdeğeri oynanır.
+- **VIP:** pist 1. seviyeden itibaren görünür, 6'da açılır. İki kullanım: aracı kurtar / ekstra VIP araç (bölüm başına 1, `VIP_EXTRA_PER_LEVEL`). Ekstra araç, aynı renkten bir aracın kalan koltuklarını devralır; o araç sistemden çıkar. İlk hak 6. seviyede bir kez verilir (`gifts.vip6`).
+- **Geri Al:** son 12 hamle; VIP, Çağır, Karıştır veya kurtarma kullanılınca geçmiş silinir.
+- **Reklam:** ilk 5 bölümde hiç yok (`ADS_START_LEVEL`). Geçiş reklamı yalnızca 6+ bölüm sonlarında.
+- Rapor: `node tools/report.mjs eski-levels.json > ZORLUK_RAPORU.md`
 
-## Oynanış
-- Üstte yolcu kuyruğu, ortada park alanı, altta bulmaca tahtası.
-- Otobüse dokun veya oku yönünde sürükle. Yol açıksa park alanına gider; yoldaki otobüs engeldir.
-- Yolcular yalnızca **aynı renkli** otobüse biner. Sıranın önündeki **KAPI**'daki ilk 3 yolcu (`QUEUE_WINDOW` = 3, `src/config.js`) uygun otobüs park etmişse aynı anda binebilir; yani sarı ve kırmızı yan yana ise ikisi de kendi otobüsüne biner. Kapı dışındakiler bekler. Otobüs dolunca kalkar, park yeri boşalır. Sahnedeki **Kalan** tabelası sıradaki yolcu sayısını gösterir.
-- Otobüsler **peş peşe** gönderilebilir: açık park yeri varsa beklemeden art arda dokun; otobüsler takip mesafesi koruyarak gider.
-- Park yeri dolarsa kaybedersin. **VIP** (altın) otobüs her renkten yolcu alır, kendi alanına park eder.
-- Güçlendiriciler: Geri Al, İpucu, Geri Çağır, **Çağır** (tahtadan istediğin otobüsü seç, yolu kapalı olsa bile park alanına gelir: stok / reklam / 120 jeton), **Değiştir** (renk değiştir, **koltuk ekle +1** ya da **uzat +2**; reklam veya jeton), VIP çağır; ek hamle/süre; ek park yeri (reklam ya da 150 jeton, sadece o seviye).
-- **Minibüsler:** 6. seviyeden itibaren bazı otobüsler 3 veya 5 koltuklu; "Değiştir" ile koltuk eklenebilir. Kuyruktaki yolcu sayısı koltuklarla birebir eşittir.
-- Seviye bitince park yerinde kalan (VIP yolcuları yüzünden dolmayan) otobüsler yolcularıyla ayrılır.
-- **Otobüs stilleri:** Şehir, Minibüs, Okul Servisi, Konfor, **Modern** (panoramik cam, LED şerit), **Lüks** (metalik boya, krom detaylar, koyu cam).
-- **Jeton zor kazanılır** (seviye başına ~25–45 jeton); ücretli seçenekler jetonla ya da reklamla alınır.
-- Mağaza (otobüs stilleri, jantlar, VIP kaplamaları, renk paletleri), koleksiyon (dönen 3D önizleme), günlük ödül, günlük görevler, başarımlar.
-- 100 hazır seviye (hepsi çözücü/oyun motoruyla doğrulanmış), 101+ çalışırken üretim (her seviye yeniden oynatılarak çözülebilirliği doğrulanır). Süre sınırı YOKTUR. Parmaklı eğitim yalnızca 1. seviyede; VIP tanıtımı VIP'li ilk seviyede bir kez gösterilir.
+## Oynanış (v8: dönen bant)
+- **Dönen bant:** Yüzlerce yolcu kapalı bir bantta (44 sıra × 4 şerit) koşar. Kapının önünden geçerken, rengi park etmiş bir araçla eşleşen yolcu iner ve araca atlar.
+- **Kuyruklar:** Bantta açılan boşluklar önce soldaki, o bitince sağdaki kuyruktan dolar.
+- **Araçlar:** Otomobil 32, minibüs 48, otobüs 64 koltuk. Önü açık araca dokun; park yerine gelir, dolunca gider ve yer açılır.
+- **Tüneller:** Üstündeki sayı kadar araç saklar; kenarının rengi sıradaki aracın rengidir.
+- **Park yeri:** 4 açık + 3 kilitli. Hepsi dolu ve kimse binemiyorsa kaybedilir. "Devam Et" (reklam/200 jeton) 2 aracı kalan yolcularıyla doldurup gönderir.
+- **Güçler:** İpucu (baştan açık), Çağır (Sv 4), Geri Al (Sv 6), Karıştır (Sv 6: yolcuları yeniden dizer), VIP (Sv 6: araç bandın ortasındaki piste iner, rengini her yerden toplar). **x1/x3** hız düğmesi ücretsizdir.
+- **Tepkiler:** bekleyen/dolan/çarpan araçlarda emoji balonları, art arda dolumda "Güzel!…Efsane!", konfeti, titreşim, dolduça tizleşen biniş sesi, müzik. Müzik ve ekran sarsıntısı Ayarlar'dan kapatılır.
+- 120 hazır seviye (hepsi motorda oynatılarak doğrulanır), sonrası cihazda üretilir. Her 5. seviye zordur. Eski kayıtlar korunur; oyuncu kaldığı seviye numarasından yeni oynanışla devam eder.
+
+Ayarlar: araç koltukları `VEHICLES`, bant boyu `RING_ROWS`, güç açılışları `UNLOCKS` (`src/config.js`); bant hızı `BELT_V` (`src/scene.js`); zorluk `levelParams` (`src/levelgen.js`, sonra `npm run levels`).
 
 ## Geçici / kalıcı park yeri
 - **Reklamla ek park yeri = yalnızca o seviye için geçici.** Kayıtta `temp.slots` olarak ayrı tutulur, sonraki seviyede sıfırlanır.
@@ -32,7 +38,7 @@ npm run build       # src/ → www/dist/main.js
 npm run serve       # http://localhost:8080 (önce build)
 npm run levels      # seviyeleri yeniden üret + çözücüyle doğrula (src/levels.json)
 ```
-Tarayıcı E2E testleri (Playwright gerekir): `node tools/e2e.mjs`, `node tools/e2e2.mjs` (Playwright yolu dosyanın başında; kendi kurulumuna göre düzenle).
+Tarayıcı testi (Playwright gerekir): `npm run build && npm run e2e` (yol için `PLAYWRIGHT`, `CHROME` ortam değişkenleri).
 Test kısayolu: `index.html?start=18` doğrudan 18. seviyeyi açar.
 
 ## Android APK üretme
@@ -70,19 +76,18 @@ Gerçek reklam için:
 
 ## Proje yapısı
 ```
-src/engine.js     saf oyun motoru (render'dan bağımsız)
-src/solver.js     DFS çözücü (seviye doğrulama, zorluk ölçümü)
-src/levelgen.js   ters-inşa seviye üretici (çözülebilirlik garantili)
-src/levels.json   40 doğrulanmış seviye   | src/levels.js: 41+ çalışma anı üretimi
-src/scene.js      3D sahne, animasyon yönetmeni, girdi
-src/models.js     prosedürel otobüs / yolcu / çevre modelleri
-src/game.js       akış, HUD, güçlendiriciler, ekonomi, reklam
-src/ui.js, tutorial.js, economy.js, save.js, ads.js, audio.js, fx.js, preview.js
+src/engine.js     saf oyun motoru (bant, kuyruk, park, tünel)
+src/solver.js     çözücü + oyuncu benzetimi (doğrulama, zorluk)
+src/levelgen.js   ters-inşa seviye üretici   | src/levels.json: 120 doğrulanmış seviye
+src/scene.js      3D sahne, bant, araç hareketleri, emoji balonları, dokunma
+src/vehicles.js   araç ve tünel modelleri    | src/crowd.js: tek çizimle yüzlerce yolcu
+src/audio.js      sentezlenen sesler + müzik
+src/game.js       akış, HUD, güçler, ekonomi, reklam
+src/ui.js, tutorial.js, economy.js, save.js, ads.js, fx.js, preview.js
 tools/            build, serve, level üretimi, testler
 android/          Capacitor Android projesi
 ```
-## Bilinen sınırlar
-Bkz. `TEST_RAPORU.md` → "Yapılmayanlar / doğrulanamayanlar".
+> Aşağıdaki v3–v7 notları **tarihçedir**; oynanışla ilgili maddelerin yerini yukarıdaki v8 aldı. Sunucu, reklam, bildirim ve satın alma bölümleri geçerlidir.
 
 ## Yeni özellikler (v3)
 - Bekleme alanı: cam korkuluklu platform, yeşil animasyonlu "ÇIKIŞ" kapısı. Taksi (4 koltuk). Kesin kapasite: her renkte koltuk = yolcu, boş otobüs yok.
@@ -98,7 +103,7 @@ API: `/v1/auth/guest`, `/v1/time`, `/v1/me`, `/v1/daily/claim`, `/v1/scores`, `/
 Haftalık ödüller 1./2./3. için 500/300/150 altın (config'den değişir), gelen kutusuna düşer.
 Saat hilesi: http modunda gün/hafta sunucu saatine göredir (gerçek koruma). Çevrimdışıda geri saat alma algılanır; ileri atlama çevrimdışı algılanamaz.
 
-Testler: `npm test`, `node tools/test-server.mjs`, `node tools/e2e.mjs`, `e2e2.mjs`, `e2e3.mjs`.
+Testler: `npm test`, `node tools/test-server.mjs`, `node tools/e2e.mjs`.
 
 ## v4 değişiklikleri
 - **VIP artık bir haktır**: VIP düğmesine dokun, tahtadaki istediğin otobüsü seç; yolu açıksa sürerek, kapalıysa kanatlanıp uçarak VIP alanına gelir ve kendi rengindeki yolcuları kuyruğun her yerinden alır (önce öndekiler, dolmazsa arkadakiler). İlk hak hediye; sonrası reklamla ya da 100 jetonla (`VIP_CALL_PRICE`). Jeton yetmezse jeton mağazasına yönlendirir. Seviyelerde altın VIP otobüs yoktur; kapasite birebir kalır (boş bekleyen otobüs olmaz).
@@ -136,30 +141,3 @@ Testler: `npm test`, `node tools/test-server.mjs`, `node tools/e2e.mjs`, `e2e2.m
 - **debug APK** Google'ın test reklam birimlerini kullanır (`android/app/src/debug/assets/public/adenv.json`); **release APK/AAB** gerçek birimleri kullanır. Kendi release reklamına tıklama: hesabın kapanmasına yol açabilir.
 - Ödül yalnızca AdMob "ödül kazanıldı" olayı gelirse verilir; kapatma/yükleme hatasında verilmez.
 - **Gerçek cihazda test EDİLMEDİ.** Yeni AdMob hesabında ilk saatlerde/günlerde reklam dolmayabilir (hata → ödül yok).
-
-
-## Zorluk dengesi güncellemesi
-- 1–3 öğretici seviyeler korunur. 4. seviyeden başlayarak araç sayısı yükselir. 21+ seviyeler 2 veya 3 aşamaya ayrılır; tek aşamada en fazla 22 araç. 101+ deterministik olarak üretilir.
-- Her 5. bölüm meydan okuma: daha az park yeri ve/veya daha dar yolcu penceresi. 11+ bölümlerde normal kapıdaki 2 yolcu; 25 ve sonraki 5'in katlarında kapıda 1 yolcu. VIP kuyruğun tamamından kendi rengini toplama kuralını korur.
-- VIP 5. seviyede açılır. Var olan stok, reklamla kazanım, 100 jeton bedeli ve tam kuyruk davranışı değişmedi.
-- Eski kayıtlardaki seviye, jeton, güçlendirici, özelleştirme ve kalıcı park hakları silinmez.
-- Her aşamada temel park alanları ve gerçek yolcu penceresi ile bir geçerli çözüm motor üzerinde tekrar oynatılır. Adaylar basit strateji simülasyonuyla değerlendirilir; bu sonuç gerçek oyuncu istatistiği değildir.
-- Başarısız geçiş reklamı sayaç sıfırlamaz; kayıp ekranındaki ödüllü ek park yeri ve geri alma aynı mevcut 3 devam hakkını kullanır. VIP ödeme sistemi değişmez.
-- `npm run levels` sabit öğretici seviyelerini de koruyarak 100 bölümü yeniden üretir. `npm test` hem önceki motor testlerini hem yeni denge testlerini çalıştırır.
-- Web paketi `npm run build` ile üretilmiştir. Android APK/AAB derlemesi için mevcut GitHub Actions iş akışını kullanın; Play Store güncellemesi için mevcut imza anahtarı ve halihazırda mağazada olan sürümden büyük versionCode kullanılması gerekir.
-
-## Yeni mekanikler ve reklamlı park (son güncelleme)
-
-Detaylar, testler ve kayıt geçişi için [YENI_MEKANIKLER_VE_REKLAM_PARK_RAPORU.md](YENI_MEKANIKLER_VE_REKLAM_PARK_RAPORU.md).
-
-## Gizemli otobüs 3B branda
-
-[BRANDA_GIZEMLI_OTOBUS_GUNCELLEME.md](BRANDA_GIZEMLI_OTOBUS_GUNCELLEME.md)
-
-
-## Oyuncu sayacı ve yönetim paneli
-- Oyun (yalnızca Android uygulaması) ilk açılışta anonim Firebase hesabı ve otomatik isim oluşturur, açıkken 2 dakikada bir sinyal gönderir (`src/presence.js`, ayar: `PRESENCE`).
-- Panel: `docs/admin/` → https://feritbycn.github.io/Yenibos/admin/ . Online = son 3 dakika. Yetki `firebase/firestore.rules` ile verilir; `ADMIN_EPOSTA` yerine gerçek adres yalnızca Firebase konsolunda yazılır.
-- Panelden jeton / seviye / güçlendirici değişikliği `players/{uid}/grants` altına yazılır; oyun bir sonraki sinyalde uygular ve siler (`Game.applyGrant`). Seviye yalnızca ana menüde uygulanır.
-- Canlı: oyun `src/realtime.js` ile bekleyen değişiklikleri dinler (anında uygulanır); panel `onSnapshot` ile yenilenmeden güncellenir. Oyundan çıkınca `online=false` yazılır.
-- Google girişi: `GoogleLoginPlugin.java` + `Presence.signIn`. Açmak için Firebase'e Android uygulaması (paket adı + SHA-1'ler) eklenmeli ve `PRESENCE.webClientId` doldurulmalıdır. Girenlerin ilerlemesi `saves/{uid}` altına yedeklenir.

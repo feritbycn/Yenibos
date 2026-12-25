@@ -1,7 +1,8 @@
 // Koleksiyon/VIP önizlemesi için küçük 3D döner model görüntüleyici (ayrı, hafif renderer).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildBus, setBusPassengers, hexFor } from './models.js';
+import { hexFor } from './models.js';
+import { buildVehicle, addVip, vehLength } from './vehicles.js';
 
 export class Preview {
   constructor(container) {
@@ -33,17 +34,28 @@ export class Preview {
     this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     this.cam.position.set(0, 2.4, 4.6); this.cam.lookAt(0, 0.45, 0);
   }
-  show({ style = 'city', vip = false, vipSkin = 'gold', rim = 'steel', palette = 'vivid', colorIndex = 0, len = 3 }) {
+  show({ style = 'city', vip = false, vipSkin = 'gold', rim = 'steel', palette = 'vivid', colorIndex = 0, len = 5, emblem = null }) {
     if (this.model) this.stand.remove(this.model);
-    const hex = hexFor(palette)(colorIndex);
-    const m = buildBus({ len, hex, style, vip, rim, vipSkin, seats: len * 2, noArrow: true });
-    m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    const lz = m.userData.dims.Lz; m.scale.setScalar(Math.min(1.5, 3.1 / lz));
-    setBusPassengers(m, [0, 1, 2, 3, 4, 5].slice(0, len * 2 - 1), hexFor(palette));
+    const m = buildVehicle({ len, hex: hexFor(palette)(colorIndex), style, rim, emblem, arrow: false });
+    if (vip) addVip(m, vipSkin);
+    m.scale.setScalar(Math.min(1.7, 3.1 / vehLength(len)) * (vip ? 0.76 : 1));
     this.model = m; this.stand.add(m);
   }
   dispose() {
     this.running = false; cancelAnimationFrame(this.raf); this.ro.disconnect();
     this.renderer.dispose(); this.renderer.forceContextLoss?.(); this.renderer.domElement.remove();
   }
+}
+
+// ---- mağaza kartları için küçük araç görselleri (tek renderer, önbellekli)
+const thumbs = new Map();
+export function vehicleThumbs(list) {
+  const todo = list.filter((o) => !thumbs.has(JSON.stringify(o)));
+  if (todo.length) {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(220, 150); const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.45; s.add(new THREE.HemisphereLight(0xffffff, 0x9fb0cc, 0.9)); const d = new THREE.DirectionalLight(0xffffff, 1.8); d.position.set(-3, 6, 4); s.add(d);
+    const cam = new THREE.PerspectiveCamera(24, 220 / 150, 0.1, 50); cam.position.set(-3.6, 3.6, -5.2); cam.lookAt(0, 0.45, 0);
+    for (const o of todo) { const m = buildVehicle({ len: o.len || 5, hex: hexFor(o.palette || 'vivid')(0), style: o.style || 'city', rim: o.rim || 'steel', arrow: false }); if (o.vipSkin) addVip(m, o.vipSkin); s.add(m); r.render(s, cam); thumbs.set(JSON.stringify(o), r.domElement.toDataURL('image/png')); s.remove(m); }
+    r.dispose(); r.forceContextLoss?.();
+  }
+  return list.map((o) => thumbs.get(JSON.stringify(o)));
 }

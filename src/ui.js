@@ -1,19 +1,18 @@
 // DOM arayüzü: menü, modallar, mağaza, koleksiyon, görevler, ayarlar, sonuç ekranları.
 import { ico } from './icons.js';
 import { SHOP, SHOP_TABS, POWER_INFO, DAILY_REWARDS, QUEST_POOL, ACHIEVEMENTS, questDef, dayKey } from './economy.js';
-const STYLE_IMG = { express: 'img/bus_express.jpg', tourist: 'img/bus_tourist.jpg', sport: 'img/bus_sport.jpg' };
-import { PALETTES, BUS_STYLES, VIP_SKINS } from './models.js';
+import { PALETTES, VIP_SKINS } from './models.js';
 import { emblemUrl } from './emblems.js';
 import { SUPPLY, WHEEL, OFFER, PREMIUM, UNLOCKS, PRICES, ADS, COLORS, VIP_COLOR, IAP, VIP_CALL_PRICE, MAX_REVIVES, BACKEND, WEEKLY_CHEST, PACKS } from './config.js';
 import { Clock } from './time.js';
-import { Preview } from './preview.js';
+import { Preview, vehicleThumbs } from './preview.js';
+const styleOpt = (id) => ({ style: id, len: id === 'mini' || id === 'school' ? 4 : 5 }), vipOpt = (id) => ({ vipSkin: id, len: 4 });
+const thumb = (o) => `<img class="bimg" src="${vehicleThumbs([o])[0]}" alt="">`;
 
 const $ = (s, r = document) => r.querySelector(s);
 const hex6 = (n) => '#' + n.toString(16).padStart(6, '0');
 const DIFF = { tutorial: 'ÖĞRETİCİ', easy: 'KOLAY', normal: 'ORTA', hard: 'ZOR', expert: 'UZMAN', master: 'USTA', endless: 'SONSUZ', super: 'ÇOK ZOR' };
 export const diffLabel = (d) => DIFF[d] || '';
-
-const GLOGO = '<svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600A14.500 14.500 0 0 1 9.800 24c0-1.600.3-3.100.7-4.600l-8-6.200A24 24 0 0 0 0 24c0 3.900.9 7.500 2.600 10.800l7.900-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
 
 export class UI {
   constructor(game) {
@@ -111,7 +110,7 @@ export class UI {
         <button class="small-btn" data-act="settings" aria-label="Ayarlar">${ico('gear', 26)}</button>
       </div>
       <div class="logo"><b>BUS PUZZLE</b><i>DELUXE</i><br><small>3D</small></div>
-      <div class="menu-mid">${G.presence?.canSignIn && !G.presence.signedIn ? `<button class="g-login" data-act="google">${GLOGO} Google ile giriş yap</button>` : ''}<button class="play-btn" data-act="play"><b>OYNA</b><small>Seviye ${d.level} · ${lvl.special ? "Meydan okuma" : diffLabel(lvl.difficulty)}</small></button></div>
+      <div class="menu-mid"><button class="play-btn" data-act="play"><b>OYNA</b><small>Seviye ${d.level} · ${diffLabel(lvl.difficulty)}</small></button></div>
       <div class="menu-nav">
         <button class="nav-btn shop" data-act="shop">${ico('shop', 28)}Mağaza</button>
         <button class="nav-btn coll" data-act="collection">${ico('bus', 28)}Koleksiyon</button>
@@ -126,26 +125,7 @@ export class UI {
     this.menuEl.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
       this.G.sound.unlock(); this.G.sound.play('click');
-      ({ play: () => this.G.startLevel(this.G.save.data.level), shop: () => this.shop(), collection: () => this.collection(), quests: () => this.quests(), daily: () => this.daily(), rank: () => this.leaderboard(), vip: () => { if (this.G.save.data.level < UNLOCKS.vipcall) { this.toast(`VIP bölümü Seviye ${UNLOCKS.vipcall}'de açılır.`); return; } this.vipPanel(); }, settings: () => this.settings(false), google: () => this.googleLogin() })[b.dataset.act]?.();
-    });
-  }
-
-  // ---------------------------------------------------------------- Google hesabı
-  async googleLogin() {
-    const r = await this.G.presence.signIn(); if (r.restored) return true;
-    if (r.ok) this.toast('Google ile giriş yapıldı. İlerlemen buluta kaydediliyor.', 'good');
-    else if (r.reason === 'network') this.toast('Giriş yapılamadı. İnternet bağlantını kontrol et.', 'bad');
-    else if (r.reason === 'setup') this.toast(`Google girişi şu an kullanılamıyor${r.code ? ` (${String(r.code).slice(0, 40)})` : ''}.`, 'bad');
-    return r.ok;
-  }
-  /** Bulutta başka bir kayıt var: hangisi kalsın? Kapatılamaz; yanlışlıkla üzerine yazılmasın. */
-  chooseSave(c) {
-    return new Promise((res) => {
-      const d = this.G.save.data; const m = this.modal({ title: 'Hangi ilerleme kalsın?', closable: false,
-        body: `<p style="text-align:center">Google hesabında kayıtlı başka bir ilerleme var. Seçmediğin silinir.</p>`,
-        foot: `<button class="btn green" data-act="cloud">Hesabımdaki: Seviye ${c.level}, ${c.coins} jeton</button><button class="btn blue" data-act="local">Bu telefondaki: Seviye ${d.level}, ${d.coins} jeton</button><button class="btn" data-act="later" style="color:var(--ink2)">Şimdi karar verme</button>` });
-      const done = (v) => { m.close(); res(v); };
-      this.onAct(m, { cloud: () => done('cloud'), local: () => done('local'), later: () => done(null) });
+      ({ play: () => this.G.startLevel(this.G.save.data.level), shop: () => this.shop(), collection: () => this.collection(), quests: () => this.quests(), daily: () => this.daily(), rank: () => this.leaderboard(), vip: () => { if (this.G.save.data.level < UNLOCKS.vipcall) { this.toast(`VIP bölümü Seviye ${UNLOCKS.vipcall}'de açılır.`); return; } this.vipPanel(); }, settings: () => this.settings(false) })[b.dataset.act]?.();
     });
   }
 
@@ -158,15 +138,16 @@ export class UI {
       let body = '';
       const coins = `<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><span class="chip" style="border-color:#c98a00">${ico('coin', 18)} ${d.coins.toLocaleString('tr-TR')}</span></div>`;
       if (SHOP[tab]) {
+        if (tab === 'style') vehicleThumbs(SHOP.style.map((x) => styleOpt(x.id))); if (tab === 'vipSkin') vehicleThumbs(SHOP.vipSkin.map((x) => vipOpt(x.id)));
         body = `<div class="grid">${SHOP[tab].map((it) => {
           const owned = d.owned[tab].includes(it.id), eq = d.equipped[tab] === it.id;
           let sw = '';
           if (tab === 'palette') sw = `<div class="swatch">${PALETTES[it.id].slice(0, 6).map((h) => `<i style="background:${hex6(h)}"></i>`).join('')}</div>`;
-          else if (tab === 'style') sw = STYLE_IMG[it.id] ? `<img class="bimg" src="${STYLE_IMG[it.id]}" alt="">` : `<div style="color:#2f6bff">${ico('bus', 52)}</div>`;
+          else if (tab === 'style') sw = thumb(styleOpt(it.id));
           else if (tab === 'emblem') sw = it.id === 'none' ? `<div style="color:#2f6bff">${ico('bus', 52)}</div>` : `<img class="bimg" style="width:64px;height:64px;object-fit:contain" src="${emblemUrl(it.id)}" alt="">`;
           else if (tab === 'rim') sw = `<div class="swatch" style="width:48px;height:48px;border-radius:50%;background:radial-gradient(#222 45%,${it.id === 'gold' ? '#ffc83a' : it.id === 'neon' ? '#35f0ff' : it.id === 'chrome' ? '#f5f8ff' : '#cfd6de'} 48%)"></div>`;
           else if (tab === 'trail') sw = `<div style="font-size:34px;line-height:42px">${{ dust: '💨', sparkle: '✨', stars: '⭐', bubbles: '🫧' }[it.id]}</div>`;
-          else sw = `<div style="color:${hex6(VIP_SKINS[it.id].body)}">${ico('vip', 48)}</div>`;
+          else sw = thumb(vipOpt(it.id));
           const btn = eq ? `<button class="btn green" disabled>${ico('check', 16)} Kullanımda</button>` : owned ? `<button class="btn blue" data-act="equip" data-id="${it.id}">Kullan</button>` : `<button class="btn gold" data-act="buy" data-id="${it.id}">${ico('coin', 18)} ${it.price}</button>`;
           return `<div class="card ${eq ? 'eq' : ''}">${owned ? '' : `<span class="tag lock">${ico('lock', 10)}</span>`}${sw}<div class="nm">${it.name}</div><div class="ds">${it.desc}</div>${btn}</div>`;
         }).join('')}</div>`;
@@ -181,7 +162,7 @@ export class UI {
       } else if (tab === 'packs') {
         body = `<p>Jetonla alınan paketler: tek tek almaktan daha ucuz. (Gerçek para ödemesi yok.)</p><div class="list">${PACKS.map((pk) => `<div class="item"><div style="color:#7a4dff">${ico('gift', 34)}</div><div class="t"><b>${pk.name} <span style="color:#2fa84f;font-size:12px">${pk.tag}</span></b><small>${Object.entries(pk.items).map(([k, n]) => `${n}× ${POWER_INFO[k].name}`).join(' · ')}</small></div><button class="btn gold" data-act="buypack" data-id="${pk.id}">${ico('coin', 16)} ${pk.price}</button></div>`).join('')}</div>`;
       } else if (tab === 'power') {
-        body = `<div class="list">${Object.entries(POWER_INFO).filter(([k]) => !['undo', 'recall', 'convert'].includes(k)).map(([k, p]) => `<div class="item"><div style="color:#2f6bff">${ico({ undo: 'undo', hint: 'hint', recall: 'recall', call: 'call', convert: 'convert', extraSlot: 'plus', moves: 'play', time: 'clock', vip: 'vip', shuffle: 'shuffle' }[k], 30)}</div><div class="t"><b>${p.name} <span style="color:#c98a00">×${d.powerups[k] || 0}</span></b><small>${p.desc}</small></div><div style="display:flex;flex-direction:column;gap:5px"><button class="btn gold" data-act="buypower" data-id="${k}">${ico('coin', 16)} ${p.price}</button>${ADS.mode !== 'off' ? `<button class="btn green" data-act="adpower" data-id="${k}">${ico('ad', 16)} +1</button>` : ''}</div></div>`).join('')}</div>`;
+        body = `<div class="list">${Object.entries(POWER_INFO).filter(([k]) => !['recall', 'convert'].includes(k)).map(([k, p]) => `<div class="item"><div style="color:#2f6bff">${ico({ undo: 'undo', hint: 'hint', recall: 'recall', call: 'call', convert: 'convert', extraSlot: 'plus', moves: 'play', time: 'clock', vip: 'vip', shuffle: 'shuffle' }[k], 30)}</div><div class="t"><b>${p.name} <span style="color:#c98a00">×${d.powerups[k] || 0}</span></b><small>${p.desc}</small></div><div style="display:flex;flex-direction:column;gap:5px"><button class="btn gold" data-act="buypower" data-id="${k}">${ico('coin', 16)} ${p.price}</button>${ADS.mode !== 'off' ? `<button class="btn green" data-act="adpower" data-id="${k}">${ico('ad', 16)} +1</button>` : ''}</div></div>`).join('')}</div>`;
       } else {
         const n = d.perm.slots;
         body = `<p>Kalıcı park alanları tüm seviyelerde açık kalır. Reklamla açılan alanlar ise yalnızca o seviyede geçerlidir.</p><div class="list">${PRICES.permSlot.map((pr, i) => `<div class="item"><div style="color:${i < n ? '#2fd06a' : '#7a4dff'}">${ico(i < n ? 'check' : 'plus', 34)}</div><div class="t"><b>Kalıcı Park Yeri ${i + 1}/3</b><small>${i < n ? 'Açıldı' : i === n ? 'Sıradaki açılım' : 'Önceki alanı aç'}</small></div>${i < n ? '' : `<button class="btn gold" data-act="permslot" ${i === n ? '' : 'disabled'}>${ico('coin', 16)} ${pr}</button>`}</div>`).join('')}</div>`;
@@ -207,6 +188,7 @@ export class UI {
   // ---------------------------------------------------------------- koleksiyon
   collection() {
     const G = this.G; const c = this.modal({ title: 'Otobüs Koleksiyonu', head: 'green', body: '' });
+    vehicleThumbs([...SHOP.style.map((x) => styleOpt(x.id)), ...SHOP.vipSkin.map((x) => vipOpt(x.id))]);
     const entries = () => {
       const d = G.save.data;
       return [
@@ -216,7 +198,7 @@ export class UI {
     };
     const render = () => {
       const list = entries(); const got = list.filter((e) => e.owned).length;
-      c.setBody(`<p style="text-align:center">Açılan: <b>${got}/${list.length}</b></p><div class="grid">${list.map((e) => `<button class="card ${e.eq ? 'eq' : ''}" data-act="open" data-cat="${e.cat}" data-id="${e.id}" style="${e.owned ? '' : 'filter:grayscale(.85)'}"><span class="tag ${e.owned ? '' : 'lock'}">${e.owned ? e.kind : ico('lock', 10)}</span>${e.cat === 'style' && STYLE_IMG[e.id] ? `<img class="bimg" src="${STYLE_IMG[e.id]}" alt="">` : `<div style="color:${e.color}">${ico(e.cat === 'vipSkin' ? 'vip' : 'bus', 56)}</div>`}<div class="nm">${e.owned ? e.name : '???'}</div><div class="ds">${e.owned ? e.desc : `${e.price} jetonla açılır`}</div></button>`).join('')}</div>`);
+      c.setBody(`<p style="text-align:center">Açılan: <b>${got}/${list.length}</b></p><div class="grid">${list.map((e) => `<button class="card ${e.eq ? 'eq' : ''}" data-act="open" data-cat="${e.cat}" data-id="${e.id}" style="${e.owned ? '' : 'filter:grayscale(.85)'}"><span class="tag ${e.owned ? '' : 'lock'}">${e.owned ? e.kind : ico('lock', 10)}</span>${thumb(e.cat === 'style' ? styleOpt(e.id) : vipOpt(e.id))}<div class="nm">${e.owned ? e.name : '???'}</div><div class="ds">${e.owned ? e.desc : `${e.price} jetonla açılır`}</div></button>`).join('')}</div>`);
     };
     render();
     this.onAct(c, { open: (ds) => this.busDetail(ds.cat, ds.id, render) });
@@ -229,7 +211,7 @@ export class UI {
     const pv = new Preview(c.q('.preview')); c.preview = pv;
     const showModel = () => {
       const eq = d.equipped;
-      pv.show(cat === 'vipSkin' ? { vip: true, vipSkin: id, rim: eq.rim, len: 3 } : { style: id, rim: eq.rim, palette: eq.palette, colorIndex: 0, len: id === 'coach' || id === 'luxury' ? 4 : id === 'mini' ? 2 : 3 });
+      pv.show(cat === 'vipSkin' ? { vip: true, vipSkin: id, rim: eq.rim, len: 4 } : { style: id, rim: eq.rim, palette: eq.palette, colorIndex: 0, len: id === 'mini' || id === 'school' ? 4 : 5 });
     };
     showModel();
     const foot = () => {
@@ -247,11 +229,11 @@ export class UI {
       const d = G.save.data;
       c.setBody(`
         <div class="preview"><span class="hintxt">Döndürmek için sürükle</span></div>
-        <p style="margin-top:10px"><b>VIP hakkı:</b> tahtadaki istediğin otobüse dokun; yolu kapalı olsa bile (kanatlanıp uçarak) <b>VIP alanına</b> gelir ve <b>kendi rengindeki yolcuları kuyruğun her yerinden</b> alır: önce öndekileri, dolmazsa arkadakileri. İlk hak hediye; sonrası reklamla ya da <b>${VIP_CALL_PRICE} jetonla</b>. Şu an <b>${d.powerups.vip}</b> hakkın var. <button class="btn gold" data-act="buyvip" style="margin-top:8px">${ico('vip', 18)} VIP hakkı al</button></p>
+        <p style="margin-top:10px"><b>VIP hakkı:</b> sıkışan bir aracı <b>VIP pistine</b> uçur ya da seçtiğin renk için <b>ekstra VIP araç</b> çağır; yolcularını her yerden toplar. İlk hak 6. seviyede hediye; sonrası reklamla ya da <b>${VIP_CALL_PRICE} jetonla</b>. Şu an <b>${d.powerups.vip}</b> hakkın var. <button class="btn gold" data-act="buyvip" style="margin-top:8px">${ico('vip', 18)} VIP hakkı al</button></p>
         <div class="opts">${Object.entries(VIP_SKINS).map(([k, s]) => { const own = d.owned.vipSkin.includes(k); return `<button class="opt ${d.equipped.vipSkin === k ? 'sel' : ''}" data-act="skin" data-id="${k}"><div class="dotc" style="background:${hex6(s.body)}"></div>${s.label}<small style="color:#58649a">${own ? (d.equipped.vipSkin === k ? 'Kullanımda' : 'Kullan') : SHOP.vipSkin.find((x) => x.id === k).price + ' 🪙'}</small></button>`; }).join('')}</div>
         <div class="item"><div style="color:#7a4dff">${ico('plus', 30)}</div><div class="t"><b>Kalıcı Premium park yerleri</b><small>${d.perm.slots}/3 açık · tüm seviyelerde geçerli</small></div>${d.perm.slots < 3 ? `<button class="btn gold" data-act="perm">${ico('coin', 16)} ${PRICES.permSlot[d.perm.slots]}</button>` : `<span style="color:#2fd06a">${ico('check', 28)}</span>`}</div>`);
       const pv = c.preview || (c.preview = new Preview(c.q('.preview')));
-      pv.show({ vip: true, vipSkin: d.equipped.vipSkin, rim: d.equipped.rim, len: 3 });
+      pv.show({ vip: true, vipSkin: d.equipped.vipSkin, rim: d.equipped.rim, len: 4 });
       void pv;
     };
     render();
@@ -263,19 +245,45 @@ export class UI {
   }
 
   /** Yeni açılan özellik tanıtımı. VIP için 3D önizleme, diğerleri kısa açıklama. */
-  unlockIntro(kind) {
-    if (kind === 'vipcall') { this.vipPreview(); return; }
-    const info = { call: ['Çağır açıldı!', 'call', 'İstediğin bir otobüsü, yolu kapalı olsa bile park alanına çağırır. Sıradaki yolcunun rengindeki otobüsü bulmak için ideal.'], shuffle: ['Karıştır açıldı!', 'shuffle', 'Otobüslerin ve yolcuların renklerini karıştırır; konumlar ve bulmaca aynı kalır, çözülebilirlik korunur.'] }[kind];
+  unlockIntro(kind, opt = {}) {
+    if (kind === 'vipcall') { this.vipPreview(null, opt); return; }
+    const info = { call: ['Çağır açıldı!', 'call', 'Sıkışan bir aracı seç: yolu kapalı olsa bile kanatlanıp park yerine gelir.'], undo: ['Geri Al açıldı!', 'undo', 'Yanlış hamle mi yaptın? Son hamleni geri al; araç ve yolcular eski yerine döner.'], shuffle: ['Karıştır açıldı!', 'shuffle', 'Yolcular yeniden dizilir: park etmiş araçlarının beklediği renkler hemen banda gelir.'] }[kind];
     const c = this.modal({ title: info[0], head: 'gold', closable: false, body: `<div style="text-align:center;color:#2f6bff;margin:6px 0">${ico(info[1], 64)}</div><p style="text-align:center">${info[2]}</p><p style="text-align:center;font-size:13px;color:#58649a">Alt çubuktaki düğmeden kullanırsın. Hakkın bitince jeton ya da reklamla alabilirsin.</p>`, foot: `<button class="btn green" data-act="ok">Harika!</button>` });
     this.onAct(c, { ok: () => c.close() });
   }
 
   // eğitim: VIP önizleme (3D)
-  vipPreview(onDone) {
+  vipPreview(onDone, { gifted = false } = {}) {
     const G = this.G; const d = G.save.data;
-    const c = this.modal({ title: 'VIP Hakkı', head: 'gold', closable: false, body: `<div class="preview"><span class="hintxt">Döndürmek için sürükle</span></div><p style="margin-top:10px;text-align:center"><b>VIP alanı açıldı!</b> <b>VIP hakkı</b>: istediğin otobüsü seç, VIP alanına gelsin. Kendi rengindeki yolcuları <b>kuyruğun her yerinden</b> alır (önce öndekiler). Sana <b>1 VIP hakkı</b> hediye!</p>`, foot: `<button class="btn green" data-act="ok">Harika!</button>`, onClose: () => onDone?.() });
-    const pv = new Preview(c.q('.preview')); c.preview = pv; pv.show({ vip: true, vipSkin: d.equipped.vipSkin, rim: d.equipped.rim, len: 3 });
+    const c = this.modal({ title: 'VIP Hakkı', head: 'gold', closable: false, body: `<div class="preview"><span class="hintxt">Döndürmek için sürükle</span></div><p style="margin-top:10px;text-align:center"><b>VIP pisti açıldı!</b> Bandın ortasındaki <b>altın piste</b> dokun: sıkışan bir aracı uçur ya da istediğin renkte ekstra VIP araç çağır. Park yeri harcamaz.</p><p class="gift-line" style="text-align:center;font-weight:900;color:#a86d00">${gifted ? '🎁 1 VIP hakkı hediye edildi!' : `VIP hakkın: ${d.powerups.vip}`}</p>`, foot: `<button class="btn green" data-act="ok">Harika!</button>`, onClose: () => onDone?.() });
+    const pv = new Preview(c.q('.preview')); c.preview = pv; pv.show({ vip: true, vipSkin: d.equipped.vipSkin, rim: d.equipped.rim, len: 4 });
     this.onAct(c, { ok: () => c.close() });
+  }
+
+  /** VIP pisti menüsü: A) tahtadaki aracı kurtar, B) ekstra VIP araç çağır. Hak, ancak araç gerçekten kalkınca harcanır. */
+  vipMenu(opts = {}) {
+    const G = this.G; let picked = false, view = 'main'; const pal = PALETTES[G.save.data.equipped.palette];
+    const c = this.modal({ title: 'VIP Pisti', head: 'gold', body: '', foot: '', cls: 'vipm', onClose: () => { if (!picked) opts.onCancel?.(); } });
+    const render = () => {
+      const left = G.extraLeft(), n = G.save.data.powerups.vip, board = G.state.buses.some((b) => b.st === 'board'), ex = G.extraOptions();
+      if (view === 'color') { c.setBody(`<p style="text-align:center;font-weight:900">Hangi rengin yolcularını toplasın?</p><div class="vcols">${ex.map((o) => `<button data-act="color" data-id="${o.color}" style="--c:${hex6(pal[o.color])}" aria-label="${COLORS[o.color].name}, ${o.left} yolcu"><i></i><b>${o.left}</b><small>${COLORS[o.color].name}</small></button>`).join('')}</div><p style="text-align:center;font-size:13px;color:#4a5580;margin-top:10px">Aynı renkten bir aracın yerini alır; koltuk ve yolcu dengesi bozulmaz.</p>`); c.setFoot('<button class="btn gray" data-act="back">Geri</button>'); return; }
+      c.setBody(`<p style="text-align:center;margin:0 0 10px">👑 VIP hakkın: <b>${n}</b></p><button class="vopt" data-act="rescue" ${board ? '' : 'disabled'}><i>🪽</i><span><b>Aracı kurtar</b><small>Tahtadan bir araç seç. Önü kapalı olsa bile uçar, yolcularını her yerden toplar.</small></span></button>
+        <button class="vopt" data-act="extra" ${left && ex.length ? '' : 'disabled'}><i>✨</i><span><b>Ekstra VIP araç çağır</b><small>${left ? `Renk seç, altın araç dışarıdan gelsin. Bu bölümde ${left} kez.` : 'Bu bölümdeki ekstra araç hakkını kullandın.'}</small></span></button>`); c.setFoot('');
+    };
+    render();
+    this.onAct(c, { rescue: () => { picked = true; c.close(); if (!G.startVipMode()) opts.onCancel?.(); }, extra: () => { view = 'color'; render(); }, back: () => { view = 'main'; render(); }, color: (ds) => { picked = true; c.close(); if (!G.doVipExtra(+ds.id)) opts.onCancel?.(); } });
+    return c;
+  }
+  /** İlk kez karşılaşılan mekanik için kısa öğretici. */
+  mechanicIntro(kind) {
+    const M = { tunnel: ['Tünel', '🚇', 'Üstündeki sayı kadar araç içeride bekler. Öndeki çıkınca sıradaki gelir. Kenar rengi <b>sıradaki aracın rengidir</b>.'], hidden: ['Gizli Araç', '❓', 'Rengi, <b>önü açılınca</b> ortaya çıkar. Hangisini açacağını iyi seç!'], multi: ['Çok Aşamalı Bölüm', '🏁', 'Bu bölümde <b>arka arkaya 2 tahta</b> var. İkisini de bitirince kazanırsın.'] }[kind];
+    const c = this.modal({ title: M[0], head: 'purple', closable: false, body: `<div class="fail-emo">${M[1]}</div><p style="text-align:center;margin-top:10px">${M[2]}</p>`, foot: '<button class="btn green" data-act="ok">Anladım</button>' }); this.onAct(c, { ok: () => c.close() });
+  }
+  /** Bölüm girişi: zor bölümde büyük uyarı, diğerlerinde kısa senaryo adı. Dokunmayı engellemez. */
+  levelIntro({ n, difficulty, hard, scenario, stage, stages }) {
+    document.querySelector('.lvl-intro')?.remove(); const el = document.createElement('div'); const sup = difficulty === 'super';
+    el.className = 'lvl-intro' + (hard ? (sup ? ' hard super' : ' hard') : ''); el.innerHTML = stage ? `<b>AŞAMA ${stage}/${stages}</b>` : hard ? `<i>${sup ? '💀' : '🔥'}</i><b>${sup ? 'ÇOK ZOR BÖLÜM' : 'ZOR BÖLÜM'}</b><small>${[scenario, stages > 1 ? stages + ' aşama' : '', 'Büyük ödül'].filter(Boolean).join(' · ')}</small>` : `<small>Seviye ${n}</small><b>${scenario || ''}</b>`;
+    $('#hud').appendChild(el); setTimeout(() => el.remove(), hard ? 2500 : 1500);
   }
 
   // ---------------------------------------------------------------- görevler
@@ -370,7 +378,7 @@ export class UI {
     const names = { shuffle: ['Renk karıştırma', 'shuffle'], vip: ['VIP araç', 'vip'], call: ['Ek otobüs çağırma', 'call'] };
     const paint = () => {
       c.setBody(`<p style="text-align:center">Bu seviyede takıldın gibi görünüyor. İstersen yardım paketi alabilirsin; almak zorunda değilsin.</p><div class="list">${Object.entries(OFFER.items).map(([k, v]) => `<div class="item"><div style="color:#7a4dff">${ico(names[k][1], 30)}</div><div class="t"><b>${v} adet ${names[k][0]} hakkı</b></div></div>`).join('')}</div>`);
-      const ok = G.save.data.coins >= OFFER.price; const adOk = ADS.mode !== 'off' && G.ads.available();
+      const ok = G.save.data.coins >= OFFER.price; const adOk = G.adOk() && G.ads.available();
       c.setFoot(`<button class="btn ${ok ? 'gold' : 'gray'}" data-act="buy" ${ok && !busy ? '' : 'disabled'}>${ico('coin', 22)} Paketi al — ${OFFER.price} jeton</button>
         ${ok ? '' : `<p class="mv-note">Yetersiz bakiye.</p>`}
         ${adOk ? `<button class="btn green" data-act="ad" ${busy ? 'disabled' : ''}>${ico('ad', 22)} Reklam izle: 1 VIP hakkı</button>` : ''}
@@ -410,17 +418,20 @@ export class UI {
       const s = G.save.data.settings;
       c.setBody(`
         <div class="switch"><span class="lab">${ico('sound', 24)} Ses efektleri</span><button class="tg ${s.sound ? 'on' : ''}" data-act="sound" aria-label="Ses"></button></div>
+        <div class="switch"><span class="lab"><i class="emo">🎵</i> Müzik</span><button class="tg ${s.music ? 'on' : ''}" data-act="music" aria-label="Müzik"></button></div>
+        <div class="switch"><span class="lab"><i class="emo">📳</i> Ekran sarsıntısı</span><button class="tg ${s.shake ? 'on' : ''}" data-act="shake" aria-label="Ekran sarsıntısı"></button></div>
         <div class="switch"><span class="lab">${ico('vibe', 24)} Titreşim</span><button class="tg ${s.vibe ? 'on' : ''}" data-act="vibe" aria-label="Titreşim"></button></div>
         <div class="switch" style="display:block"><div class="lab" style="margin-bottom:8px">Grafik kalitesi</div><div class="seg">${[['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek']].map(([k, n]) => `<button class="${s.quality === k ? 'on' : ''}" data-act="q" data-id="${k}">${n}</button>`).join('')}</div></div>
         <div class="switch"><span class="lab">${ico('bell', 24)} Bildirimler (günlük ödül hatırlatması)</span><button class="tg ${G.save.data.notif.enabled ? 'on' : ''}" data-act="notif" aria-label="Bildirimler"></button></div>
-        ${!inGame && G.presence?.canSignIn ? (G.presence.signedIn ? `<div class="switch"><span class="lab">${GLOGO} Google hesabı bağlı</span><button class="lnk" data-act="gout">Çıkış yap</button></div><button class="lnk del" data-act="gdel">Hesabımı ve sunucudaki verilerimi sil</button>` : `<button class="g-login" data-act="gin">${GLOGO} Google ile giriş yap</button>`) : ''}
         <button class="btn blue" data-act="tut" style="margin-bottom:9px">Eğitimi tekrar göster</button>
         ${inGame ? '' : `<button class="btn red" data-act="reset">İlerlemeyi sıfırla</button>`}
-        <p style="margin-top:12px;font-size:12px;color:#58649a;text-align:center">Tüm 3D modeller ve sesler kodla üretilmiştir (özgün).</p>`);
+        <p style="margin-top:12px;font-size:12px;color:#58649a;text-align:center">Reklam modu: <b>${ADS.mode === 'test' ? 'TEST (geliştirme)' : ADS.mode === 'admob' ? 'AdMob' : 'Kapalı'}</b><br>Tüm 3D modeller ve sesler kodla üretilmiştir (özgün).</p>`);
     };
     render();
     this.onAct(c, {
       sound: () => { G.save.data.settings.sound = !G.save.data.settings.sound; G.applySettings(); render(); },
+      music: () => { G.save.data.settings.music = !G.save.data.settings.music; G.applySettings(); render(); },
+      shake: () => { G.save.data.settings.shake = !G.save.data.settings.shake; G.applySettings(); render(); },
       vibe: () => { G.save.data.settings.vibe = !G.save.data.settings.vibe; G.applySettings(); render(); },
       q: (ds) => { G.save.data.settings.quality = ds.id; G.applySettings(); render(); },
       notif: async () => {
@@ -429,10 +440,7 @@ export class UI {
         else if (!(await G.notifier.enable())) this.toast('Bildirim izni verilmedi.', 'bad');
         render();
       },
-      gin: async () => { await this.googleLogin(); if (!c.closed) render(); },
-      gout: async () => { if (await this.confirm({ title: 'Çıkış yapılsın mı?', text: 'İlerlemen hesabında ve bu telefonda kalır. Yeni ilerleme buluta kaydedilmez.', yes: 'Çıkış yap' })) { await G.presence.signOut(); if (!c.closed) render(); } },
-      gdel: async () => { if (!(await this.confirm({ title: 'Hesap silinsin mi?', text: 'Sunucudaki oyuncu kaydın ve bulut yedeğin kalıcı olarak silinir. Onaylamak için Google hesabını seçmen istenir. Telefondaki ilerleme kalır.', yes: 'Hesabı sil', danger: true }))) return; const ok = await G.presence.deleteAccount(); this.toast(ok ? 'Hesabın silindi.' : 'Hesap silinemedi. Bağlı Google hesabını seçip yeniden dene.', ok ? 'good' : 'bad'); if (!c.closed) render(); },
-      tut: () => { G.resetTutorial(); this.toast('Eğitim bir sonraki 1. ve 2. seviyede tekrar gösterilecek.', 'good'); },
+      tut: () => { G.resetTutorial(); this.toast('Eğitim 1. seviyede tekrar gösterilecek.', 'good'); },
       reset: async () => { if (await this.confirm({ title: 'Emin misin?', text: 'Tüm ilerleme, jetonlar ve açılan öğeler silinecek.', yes: 'Sıfırla', danger: true })) { G.resetProgress(); c.close(); } },
     });
     return c;
@@ -448,11 +456,11 @@ export class UI {
   }
 
   // ---------------------------------------------------------------- sonuç
-  result({ level, stars, coins, canDouble, rewardPower, final, moves, needed, extra, t3, t2, best, score }) {
+  result({ level, stars, coins, canDouble, hard, bonus, rewardPower, final, moves, needed, extra, t3, t2, best, score }) {
     const G = this.G;
     const c = this.modal({
-      title: 'SEVİYE TAMAMLANDI!', head: 'green', closable: false,
-      body: `<div class="stars">${[1, 2, 3].map((i) => ico('star', 58, i <= stars ? 'on' : '')).join('')}</div><div class="reward">${ico('coin', 40)}<span id="rcount">+0</span></div>${rewardPower ? `<p style="text-align:center;color:#2f6bff">Bonus: +1 ${POWER_INFO[rewardPower].name}!</p>` : ''}<p style="text-align:center;color:#58649a;margin-bottom:4px">Seviye ${level} geçildi · <b>${moves}</b> hamle (en az ${needed} gerekir${best && best < moves ? `, rekorun ${best}` : ''})</p><p style="text-align:center;font-size:12.5px;color:#58649a">${stars === 3 ? 'Mükemmel! Neredeyse hatasız.' : stars === 2 ? `3 yıldız için en fazla ${t3} fazla hamle yapmalıydın (sen ${extra}).` : `2 yıldız için en fazla ${t2} fazla hamle gerekir (sen ${extra}).`} Haftalık puan: +${score}</p>`,
+      title: hard ? 'ZOR BÖLÜM GEÇİLDİ!' : 'SEVİYE TAMAMLANDI!', head: 'green', closable: false,
+      body: `<div class="stars">${[1, 2, 3].map((i) => ico('star', 58, i <= stars ? 'on' : '')).join('')}</div><div class="reward">${ico('coin', 40)}<span id="rcount">+0</span></div>${bonus ? `<p style="text-align:center;color:#c0182b;font-weight:900">🔥 Zor bölüm ödülü: +${bonus} jeton dahil</p>` : ''}${level === 5 ? '<p style="text-align:center;color:#7a3dff;font-weight:900">Isınma bitti! Bundan sonra strateji gerekiyor.</p>' : ''}${rewardPower ? `<p style="text-align:center;color:#2f6bff">Bonus: +1 ${POWER_INFO[rewardPower].name}!</p>` : ''}<p style="text-align:center;color:#58649a;margin-bottom:4px">Seviye ${level} geçildi · <b>${moves}</b> hamle (en az ${needed} gerekir${best && best < moves ? `, rekorun ${best}` : ''})</p><p style="text-align:center;font-size:12.5px;color:#58649a">${stars === 3 ? 'Mükemmel! Neredeyse hatasız.' : stars === 2 ? `3 yıldız için en fazla ${t3} fazla hamle yapmalıydın (sen ${extra}).` : `2 yıldız için en fazla ${t2} fazla hamle gerekir (sen ${extra}).`} Haftalık puan: +${score}</p>`,
       foot: `${canDouble ? `<button class="btn gold dbl" data-act="double">${ico('ad', 22)} Video izle: 2x kazan <small>(+${coins} → +${coins * 2})</small></button>` : ''}<button class="btn ${canDouble ? 'blue' : 'green'}" data-act="next">${ico('play', 22)} Sonraki Seviye</button><button class="btn gray" data-act="menu">${ico('home', 20)} Ana Menü</button>`,
     });
     c.el.querySelectorAll('.stars .ico').forEach((e, i) => { e.style.animationDelay = (i * 0.25) + 's'; });
@@ -467,37 +475,36 @@ export class UI {
   }
 
   fail(args) {
-    this._failArgs = args; const { reason, canSlotAd, canUndo, revivesLeft, adOk, canVip } = args;
-    const G = this.G;
-    const msg = { noslot: 'Park yerlerin doldu ve çıkabilecek otobüs kalmadı!', stuck: 'Hiçbir otobüs hareket edemiyor!', moves: 'Hamle hakkın bitti!' }[reason] || 'Seviye başarısız.';
-    const opts = [];
-    const can = revivesLeft > 0 && adOk;
-    if (can) {
-      {
-        if (canUndo) opts.push(`<button class="btn blue" data-act="undo">${ico('undo', 22)} Reklam izle: hamleyi geri al</button>`);
-        if (canSlotAd) opts.push(`<button class="btn gold" data-act="slotAd">${ico('ad', 22)} Reklam izle: ek park yeri aç<small>(bu seviye)</small></button>`);
-      }
-    }
-    if (canVip && reason !== 'moves' && reason !== 'time') opts.unshift(`<button class="btn purple" data-act="vip">${ico('vip', 22)} VIP ile kurtar <small>(${G.save.data.powerups.vip} hak${G.save.data.powerups.vip ? '' : ' · reklam/jeton'})</small></button>`);
-    const pips = Array.from({ length: MAX_REVIVES }, (_, i) => `<i class="${i < MAX_REVIVES - revivesLeft ? 'used' : ''}"></i>`).join('');
-    const note = revivesLeft > 0
-      ? `<div class="revive-pips">${pips}</div><p style="text-align:center;color:#58649a;font-size:13px">Bu seviyede kalan geri alma/devam hakkı: <b>${revivesLeft}/${MAX_REVIVES}</b>. Reklam izlemek isteğe bağlıdır.</p>`
-      : `<div class="revive-pips">${pips}</div><p style="text-align:center;color:#b0182b;font-weight:900">Geri alma hakların bitti (${MAX_REVIVES}/${MAX_REVIVES}). Seviyeyi yeniden başlatmalısın.</p>`;
-    const c = this.modal({ title: 'Olmadı!', head: 'red', closable: false, body: `<p style="text-align:center;font-size:17px">${msg}</p>${note}`, foot: `${opts.join('')}<div class="row"><button class="btn green" data-act="restart">${ico('restart', 20)} Yeniden</button><button class="btn gray" data-act="menu">${ico('home', 20)} Menü</button></div>` });
+    this._failArgs = args; const { canSlot, revivesLeft, adOk, canVip } = args; const G = this.G, st = G.state, d = G.save.data; const pal = PALETTES[d.equipped.palette];
+    const cars = st.slots.filter((x) => x !== null).map((id) => { const b = st.buses[id]; return `<div class="fc" style="--c:${hex6(pal[b.color])}"><i class="v${b.len}"></i><b>${b.seats - b.boarded}</b></div>`; }).join('');
+    const can = revivesLeft > 0;
+    const c = this.modal({
+      title: 'Park Yeri Kalmadı!', head: 'gold', closable: false, cls: 'fail',
+      body: `<div class="fail-emo">😱</div><div class="fail-cars">${cars}</div><p style="text-align:center;margin:10px 0 4px">${can ? '<b style="color:#1fb34f">2 aracı</b> doldurup gönder ve devam et!' : 'Bu seviyedeki devam hakların bitti.'}</p>
+        <div class="revive-pips">${Array.from({ length: MAX_REVIVES }, (_, i) => `<i class="${i < MAX_REVIVES - revivesLeft ? 'used' : ''}"></i>`).join('')}</div>`,
+      foot: `${can ? `<div class="row"><button class="btn orange" data-act="coin">${ico('coin', 22)} ${PRICES.revive}</button>${adOk ? `<button class="btn green" data-act="ad">${ico('ad', 22)} Devam Et</button>` : ''}</div>` : ''}
+        <div class="fhelp">${[
+          G.canUndo() && G.isUnlocked('undo') && ['undo', 'undo', 'Geri Al', d.powerups.undo, d.powerups.undo > 0 || adOk],
+          canSlot && ['slot', 'plus', '+1 Yer', d.powerups.extraSlot, true],
+          canVip && G.isUnlocked('vipcall') && ['vip', 'vip', 'VIP', d.powerups.vip, true],
+          G.isUnlocked('shuffle') && ['shuffle', 'shuffle', 'Karıştır', d.powerups.shuffle, true]].filter((x) => x && x[4]).map(([k, ic, nm, cnt]) => `<button data-act="${k}">${ico(ic, 26)}<b>${nm}</b><em class="${cnt ? '' : 'zero'}">${cnt || (adOk ? ico('ad', 15) : '+')}</em></button>`).join('')}</div>
+        <div class="row"><button class="btn gray" data-act="restart">${ico('restart', 18)} Baştan</button><button class="btn gray" data-act="menu">${ico('home', 18)} Menü</button></div>`,
+    });
+    const go = async (pay) => { if (await G.reviveClear(pay)) { c.close(); G.reviveAfter(); } };
     this.onAct(c, {
-      restart: () => { c.close(); G.restart(); }, menu: () => { c.close(); G.goMenu(); },
-      vip: () => { c.close(); G.vipRescue(); },
-      slotAd: async () => { if (await G.unlockSlot('ad')) { c.close(); G.reviveAfter(); } },
-      undo: async () => { if (await G.reviveUndo()) { c.close(); G.reviveAfter(); } },
+      restart: () => { c.close(); G.restart(); }, menu: () => { c.close(); G.goMenu(); }, vip: () => { c.close(); G.vipRescue(); }, coin: () => go('coin'), ad: () => go('ad'),
+      undo: async () => { if (await G.undoMove(d.powerups.undo > 0 ? 'stock' : 'ad')) { c.close(); G.reviveAfter(true); } },
+      slot: async () => { if (d.powerups.extraSlot > 0) { if (await G.unlockSlot('item')) { c.close(); G.reviveAfter(true); } return; } if (adOk) { if (await G.unlockSlot('ad')) { c.close(); G.reviveAfter(true); } return; } if (await G.unlockSlot('coin')) { c.close(); G.reviveAfter(true); } },
+      shuffle: async () => { const run = async (src) => { if (await G.colorShuffle(src)) { c.close(); G.reviveAfter(true); return true; } return false; }; if (d.powerups.shuffle > 0) await run('stock'); else if (adOk) await run('ad'); else await run('coin'); },
     });
   }
 
   // ---------------------------------------------------------------- oyun içi teklifler
   slotOffer(onDone) {
-    const G = this.G; const d = G.save.data; const permN = d.perm.slots; const adOk = ADS.mode !== 'off' && G.canAdSlot();
+    const G = this.G; const d = G.save.data; const permN = d.perm.slots; const adOk = G.adOk();
     const c = this.modal({
       title: 'Ekstra Park Yeri', head: 'blue', onClose: onDone,
-      body: `<div style="display:flex;justify-content:center;align-items:center;gap:14px;margin:4px 0 10px"><div style="width:44px;height:44px;border-radius:12px;background:#2f6bff;color:#fff;font:900 28px/44px inherit;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.25)">P</div><div style="width:46px;height:84px;border-radius:12px;border:4px dashed #8b97b8;background:#aab4cc"></div><b style="font-size:38px;color:#ffb800;text-shadow:0 2px 0 rgba(0,0,0,.2)">+1</b></div><p style="text-align:center;font-weight:900;margin:0">Oynamaya devam etmek için +1 park yeri al!<br><small style="color:#58649a">Reklamlı alan bu bölümde geçerli; oyunu yeniden açınca kapanır.<br>Kalan reklam hakkı: ${G.adSlotsLeft()}/3</small></p>`,
+      body: `<div style="display:flex;justify-content:center;align-items:center;gap:14px;margin:4px 0 10px"><div style="width:44px;height:44px;border-radius:12px;background:#2f6bff;color:#fff;font:900 28px/44px inherit;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.25)">P</div><div style="width:46px;height:84px;border-radius:12px;border:4px dashed #8b97b8;background:#aab4cc"></div><b style="font-size:38px;color:#ffb800;text-shadow:0 2px 0 rgba(0,0,0,.2)">+1</b></div><p style="text-align:center;font-weight:900;margin:0">Oynamaya devam etmek için +1 park yeri al!<br><small style="color:#58649a">Sadece bu seviye için geçerli</small></p>`,
       foot: `<div style="display:flex;gap:10px;width:100%"><button class="btn orange" style="flex:1" data-act="coin">${ico('coin', 24)} ${PRICES.extraSlot}</button>${adOk ? `<button class="btn green" style="flex:1" data-act="ad">${ico('ad', 24)} ÜCRETSİZ</button>` : ''}</div>
         ${d.powerups.extraSlot > 0 ? `<button class="btn blue" data-act="item">${ico('plus', 20)} Envanterden kullan (${d.powerups.extraSlot})</button>` : ''}
         ${permN < 3 ? `<button class="btn purple" data-act="perm">${ico('vip', 20)} Kalıcı Premium alan · ${PRICES.permSlot[permN]} <small>(${permN + 1}/3)</small></button>` : ''}`,
@@ -509,7 +516,7 @@ export class UI {
   }
 
   powerBuy(kind, opts = {}) {
-    const G = this.G; const p = POWER_INFO[kind]; const adOk = ADS.mode !== 'off'; let got = false;
+    const G = this.G; const p = POWER_INFO[kind]; const adOk = G.adOk(); let got = false;
     const icon = { undo: 'undo', hint: 'hint', recall: 'recall', call: 'call', convert: 'convert', vip: 'vip', shuffle: 'shuffle', extraSlot: 'plus' }[kind] || 'gift';
     const coinBtn = G.save.data.coins >= p.price ? `<button class="btn gold" data-act="buy">${ico('coin', 26)} ${p.price}</button>` : `<button class="btn orange" data-act="needcoins">${ico('coin', 24)} ${p.price}<small>Jeton yetmiyor</small></button>`;
     const c = this.modal({
@@ -521,15 +528,15 @@ export class UI {
     this.onAct(c, { buy: () => { if (G.buyPower(kind)) done(); }, needcoins: () => { got = true; c.close(); this.shop('coins'); }, ad: async () => { if (await G.adPower(kind)) done(); } });
   }
 
-  /** Karıştır menüsü: araç/yolcu renklerini değiştirir. Hak varsa hak, yoksa 100 altın ya da ödüllü reklam. */
+  /** Karıştır menüsü: yolcuları yeniden dizer. Hak varsa hak, yoksa jeton ya da ödüllü reklam. */
   shuffleMenu() {
-    const G = this.G; const adOk = ADS.mode !== 'off' && G.ads.available(); let busy = false;
-    const c = this.modal({ title: 'Araçların Renklerini Karıştır', head: 'gold', body: '', foot: '' });
+    const G = this.G; const adOk = G.adOk() && G.ads.available(); let busy = false;
+    const c = this.modal({ title: 'Yolcuları Karıştır', head: 'gold', body: '', foot: '' });
     const render = () => {
       const d = G.save.data, stock = d.powerups.shuffle, enough = d.coins >= PRICES.shuffle;
       c.setBody(`<div style="text-align:center;margin:2px 0 6px">${ico('orb', 92)}</div>
-        <p style="text-align:center;font-size:16px;font-weight:900">Araçların ve yolcuların renkleri yeni renklerle değişir.</p>
-        <p style="text-align:center;font-size:13px;color:#58649a">Konumlar, yönler ve bulmaca aynı kalır; sadece renkler yer değiştirir. Hak yalnızca işlem başarılı olursa harcanır.</p>`);
+        <p style="text-align:center;font-size:16px;font-weight:900">Park etmiş araçlarının yolcuları hemen banda gelir!</p>
+        <p style="text-align:center;font-size:13px;color:#58649a">Kalan yolcular yeniden dizilir, sayıları değişmez.</p>`);
       const dis = busy ? 'disabled' : '';
       c.setFoot(`${stock > 0 ? `<button class="btn green" data-act="stock" ${dis}>${ico('shuffle', 22)} Hakkını kullan <small>(${stock})</small></button>` : ''}
         ${enough ? `<button class="btn gold" data-act="coin" ${dis}>${ico('coin', 24)} ${PRICES.shuffle} jetonla kullan</button>` : `<button class="btn orange" data-act="needcoins" ${dis}>${ico('coin', 22)} ${PRICES.shuffle} jeton <small>Jeton kazan</small></button>`}
@@ -549,26 +556,12 @@ export class UI {
     setTimeout(() => el.remove(), 1300);
   }
 
-  convertDialog(busInfo) {
-    const G = this.G;
-    let sel = null;
-    const c = this.modal({ title: 'Otobüsü Değiştir', head: 'purple', body: '', foot: '' });
-    const render = () => {
-      const colors = busInfo.colors.map((ci) => `<button class="opt ${sel?.type === 'color' && sel.v === ci ? 'sel' : ''}" data-act="pickc" data-v="${ci}"><div class="dotc" style="background:${hex6(PALETTES[G.save.data.equipped.palette][ci])}"></div>${COLORS[ci].name}</button>`).join('');
-      const sizeOpts = [];
-      if (busInfo.canSeat) sizeOpts.push(`<button class="opt ${sel?.type === 'seat' ? 'sel' : ''}" data-act="picks"><div style="color:#2fb36a">${ico('people', 34)}</div>Koltuk ekle<small style="color:#58649a">${busInfo.seats} → ${busInfo.seats + 1} koltuk</small></button>`);
-      if (busInfo.canGrow) sizeOpts.push(`<button class="opt ${sel?.type === 'grow' ? 'sel' : ''}" data-act="pickg"><div style="color:#7a4dff">${ico('bus', 34)}</div>Uzat<small style="color:#58649a">${busInfo.seats} → ${busInfo.seats + 2} koltuk</small></button>`);
-      c.setBody(`<p>Seçili otobüsün kapasitesini artır (koltuk ekle ya da uzat). Daha çok koltuk, o renkten daha çok yolcuyu taşır; bulmaca bozulmaz.</p>
-        
-        ${sizeOpts.length ? `<b>Kapasite</b><div class="opts" style="margin-top:6px">${sizeOpts.join('')}</div>` : ''}
-        <p style="font-size:12px;color:#58649a">Bu seviyede kalan hak: <b>${busInfo.left}</b></p>`);
-      c.setFoot(sel ? `<button class="btn green" data-act="item">${ico('convert', 22)} Uygula (1 Değiştir hakkı)</button>` : `<button class="btn gray" disabled>Bir seçenek seç</button>`);
-    };
-    render();
-    this.onAct(c, {
-      pickc: (ds) => { sel = { type: 'color', v: +ds.v }; render(); }, pickg: () => { sel = { type: 'grow' }; render(); }, picks: () => { sel = { type: 'seat' }; render(); },
-      item: async () => { if (await G.applyConvert(busInfo.id, sel, 'item')) c.close(); },
-    });
+  /** Eski kayıtla gelen oyuncuya yeni oynanışı bir kez anlatır. */
+  whatsNew() {
+    const G = this.G; const tu = G.save.data.tutorial, seen8 = tu.v8; tu.v8 = tu.v9 = true; G.save.save(true);
+    if (seen8) { const k = this.modal({ title: 'Bölümler Yenilendi! 🔥', head: 'purple', body: '<div class="news"><div><i>🧠</i><span>6. seviyeden sonrası artık <b>strateji</b> istiyor: yanlış araç park yerini kilitler.</span></div><div><i>👑</i><span><b>VIP pisti</b> 6. seviyede açılıyor, ekstra VIP araç da çağırabilirsin.</span></div><div><i>↩️</i><span>Yeni: son hamleni <b>geri al</b>.</span></div><div><i>💾</i><span>Seviyen, jetonların ve hakların aynen duruyor.</span></div></div>', foot: '<button class="btn green" data-act="ok">Hadi oynayalım!</button>' }); this.onAct(k, { ok: () => k.close() }); return; }
+    const c = this.modal({ title: 'Oyun Yenilendi! 🎉', head: 'purple', body: `<div class="news"><div><i>🔄</i><span>Yolcular artık <b>dönen bantta</b> koşuyor.</span></div><div><i>🚗</i><span>Önü açık araca dokun; rengindeki yolcular <b>kapıdan</b> atlayıp biner.</span></div><div><i>🅿️</i><span>Park yerlerin dolarsa ve kimse binemezse kaybedersin.</span></div><div><i>🚇</i><span><b>Tünellerden</b> sırayla yeni araç çıkar.</span></div></div>`, foot: `<button class="btn green" data-act="ok">Hadi oynayalım!</button>` });
+    this.onAct(c, { ok: () => c.close() });
   }
 }
-void VIP_COLOR; void dayKey; void QUEST_POOL; void BUS_STYLES;
+void VIP_COLOR; void COLORS; void dayKey; void QUEST_POOL;

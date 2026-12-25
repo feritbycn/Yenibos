@@ -11,20 +11,15 @@ export class Tutorial {
   }
 
   start(n) {
-    const G = this.G; this.stop(); this.level = n; const st = G.state;
-    const sol = G.lvl.stages[0].solution || [];
-    if (n === 1) {
-      this.steps = [
-        { kind: 'say', pos: 'mid', text: 'Hoş geldin! Otobüsleri doğru sırayla çıkararak renkli yolcuları taşıyacaksın.', ok: 'Başla' },
-        { kind: 'tap', bus: 0, text: 'Otobüsü hareket ettirmek için parmağınla sürükle. Önce çıkış yolunu aç!' },
-        { kind: 'wait', ms: 2600, text: 'Yolcuların rengini kontrol et. Kırmızı yolcular kırmızı otobüse biner.', focus: 'queue' },
-        { kind: 'idle', text: 'Harika! Yolcular otobüse biniyor.' },
-        { kind: 'tap', bus: 1, text: 'Şimdi mavi otobüsün yolu açık. Sürükle!' },
-        { kind: 'idle', text: 'Yolcular yürüyerek biniyor…' },
-        { kind: 'tap', bus: 2, text: 'Son otobüs! Hepsini taşı.' },
-        { kind: 'end' },
-      ];
-    }
+    const G = this.G; this.stop(); this.level = n; const par = G.lvl.stages[0].par;
+    this.steps = [
+      { kind: 'say', pos: 'low', text: 'Yolcular bantta dönüyor 🔄<br>Onlara doğru renkte araç gönder!', ok: 'Başla', focus: 'queue' },
+      { kind: 'tap', bus: par[0], text: 'Önü açık araca dokun 👇' },
+      { kind: 'wait', ms: 4200, text: 'Aynı renkteki yolcular kapıdan atlayıp biner. Dolan araç gider!', focus: 'queue' },
+      { kind: 'tap', bus: par[1], text: 'Beklemene gerek yok, bir tane daha gönder!' },
+      { kind: 'wait', ms: 3600, text: 'Dikkat: Park yerlerin dolarsa ve kimse binemezse kaybedersin 😱', focus: 'slots' },
+      { kind: 'end' },
+    ];
     this.active = true; this.i = -1; this.G.scene.tapFilter = (id) => this.allow(id); this.next();
   }
 
@@ -41,11 +36,6 @@ export class Tutorial {
     this.render(s);
     if (s.kind === 'tap') this.G.scene.setGlow(s.bus, 0xffe066);
     if (s.kind === 'wait') this.timer = setTimeout(() => this.next(), s.ms);
-    if (s.kind === 'vip') {
-      if (s.bus !== undefined) this.G.scene.setGlow(s.bus, 0xffd45a);
-      this.el.hidden = true;
-      this.G.ui.vipPreview(() => { this.G.ui.toast('Altın VIP otobüse dokunarak deneyebilirsin (isteğe bağlı).', 'good'); this.next(); });
-    }
     if (s.kind === 'idle' && this.G.scene.isBusy() === false && !this.G.scene.isTraveling() && this.G.scene.idleFired) { /* zaten boşta */ this.t = -1; }
   }
 
@@ -77,16 +67,14 @@ export class Tutorial {
     if (s.kind === 'tap') {
       const p0 = sc.busScreenPos(s.bus); const b = this.G.state.buses[s.bus];
       if (p0 && b && b.st === 'board') {
-        const d = E.DIRS[b.dir]; const vis = sc.busVis.get(s.bus).g.position;
-        const p1 = sc.project(vis.x + d.x * 2.2, 0.6, vis.z + d.y * 2.2);
-        const k = (this.t % 1.5) / 1.5; const e = k < 0.2 ? 0 : (k - 0.2) / 0.8;
-        target = { x: p0.x + (p1.x - p0.x) * Math.min(1, e) * 0.45, y: p0.y + (p1.y - p0.y) * Math.min(1, e) * 0.45, a: k < 0.12 ? k / 0.12 : e > 0.85 ? (1 - e) / 0.15 : 1, ring: p0 };
+        const d = E.DIRS[b.dir]; const vis = sc.vis.get(s.bus).g.position;
+        void d; void vis; target = { x: p0.x + 4, y: p0.y + 6 + Math.abs(Math.sin(this.t * 4)) * 14, a: 1, ring: p0 };
       }
     } else if (s.kind === 'slot') {
       const i = this.G.state.slotOpen.findIndex((o) => !o);
       if (i >= 0) { const p = sc.slotScreenPos(i); const bob = Math.sin(this.t * 6) * 6; target = { x: p.x, y: p.y + bob, a: 1, ring: p }; }
     } else if (s.focus === 'slots') {
-      const p = sc.slotScreenPos(2); target = { x: p.x, y: p.y + Math.sin(this.t * 6) * 6, a: 1, ring: p };
+      const p = sc.slotScreenPos(1); target = { x: p.x, y: p.y + Math.sin(this.t * 6) * 6, a: 1, ring: p };
     } else if (s.focus === 'queue') {
       const p = sc.queueScreenPos(); target = { x: p.x, y: p.y + Math.sin(this.t * 6) * 6, a: 1, ring: p };
     }

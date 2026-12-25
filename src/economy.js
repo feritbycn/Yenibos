@@ -14,15 +14,15 @@ export const SHOP = {
     { id: 'wolf', name: 'Kurt Arması', price: 150, desc: 'Bordo-açık mavi rozet.' },
   ],
   style: [
-    { id: 'city', name: 'Şehir Otobüsü', price: 0, desc: 'Klasik yuvarlak hatlı şehir otobüsü.' },
-    { id: 'mini', name: 'Minibüs', price: 250, desc: 'Küçük, tombul ve sevimli.' },
-    { id: 'school', name: 'Okul Servisi', price: 450, desc: 'Siyah şeritli, dur levhalı servis.' },
-    { id: 'coach', name: 'Konfor Otobüsü', price: 800, desc: 'Uzun camlı, gümüş etekli yolcu otobüsü.' },
-    { id: 'modern', name: 'Modern Otobüs', price: 1200, desc: 'Alçak, aerodinamik, panoramik camlı; LED ışık şeritli.' },
-    { id: 'express', name: 'Ekspres', price: 1500, desc: 'Beyaz tavan, çift şerit, LED ön tabela.' },
-    { id: 'tourist', name: 'Panoramik Turist', price: 1800, desc: 'Cam tavan, sarı şerit, tavan ışıkları.' },
+    { id: 'city', name: 'Şehir Otobüsü', price: 0, desc: 'Klasik yuvarlak hatlı, sade tasarım.' },
+    { id: 'mini', name: 'Minibüs', price: 250, desc: 'Beyaz yan şeritli, sevimli tasarım.' },
+    { id: 'school', name: 'Okul Servisi', price: 450, desc: 'Çift siyah şeritli servis.' },
+    { id: 'coach', name: 'Konfor Otobüsü', price: 800, desc: 'Gümüş etekli yolcu otobüsü.' },
+    { id: 'modern', name: 'Modern Otobüs', price: 1200, desc: 'Kesintisiz camlar ve turkuaz LED şeritler.' },
+    { id: 'express', name: 'Ekspres', price: 1500, desc: 'Beyaz tavan ve beyaz yan şerit.' },
+    { id: 'tourist', name: 'Panoramik Turist', price: 1800, desc: 'Cam tavan ve sarı şerit.' },
     { id: 'sport', name: 'Yarış Otobüsü', price: 2000, desc: 'Yarış şeritleri ve spoyler.' },
-    { id: 'luxury', name: 'Lüks Otobüs', price: 2500, desc: 'Metalik boya, krom detaylar, koyu camlı VIP yolcu otobüsü.' },
+    { id: 'luxury', name: 'Lüks Otobüs', price: 2500, desc: 'Metalik boya, krom detaylar ve koyu camlar.' },
   ],
   palette: [
     { id: 'vivid', name: 'Canlı', price: 0, desc: 'Varsayılan doygun renkler.' },
@@ -43,23 +43,21 @@ export const SHOP = {
     { id: 'bubbles', name: 'Baloncuk İzi', price: 300, desc: 'Sabun köpüğü baloncukları.' },
   ],
   vipSkin: [
-    { id: 'gold', name: 'Altın VIP', price: 0, desc: 'Altın detaylı klasik VIP.' },
-    { id: 'platinum', name: 'Platin VIP', price: 600, desc: 'Gümüş-beyaz lüks.' },
-    { id: 'royal', name: 'Kraliyet VIP', price: 900, desc: 'Mor gövde, altın süsler.' },
+    { id: 'gold', name: 'Altın VIP', price: 0, desc: 'Altın taç ve altın ışık.' },
+    { id: 'platinum', name: 'Platin VIP', price: 600, desc: 'Platin taç ve buz mavisi ışık.' },
+    { id: 'royal', name: 'Kraliyet VIP', price: 900, desc: 'Mor kraliyet tacı, altın süsler.' },
   ],
 };
 export const SHOP_TABS = [
   ['coins', 'Jeton'], ['packs', 'Paketler'], ['style', 'Otobüs'], ['emblem', 'Armalar'], ['palette', 'Renkler'], ['rim', 'Jantlar'], ['trail', 'Efekt'], ['vipSkin', 'VIP'], ['power', 'Güç'], ['slot', 'Park'], ['premium', 'Premium'],
 ];
 export const POWER_INFO = {
-  undo: { name: 'Geri Al', desc: 'Son hamleyi geri alır.', price: PRICES.undo },
-  hint: { name: 'İpucu', desc: 'Bir sonraki doğru otobüsü gösterir.', price: PRICES.hint },
-  recall: { name: 'Geri Çağır', desc: 'Park eden otobüsü başlangıç yerine döndürür.', price: PRICES.recall },
-  convert: { name: 'Değiştir', desc: 'Otobüse koltuk ekler ya da otobüsü uzatır (seviye başına sınırlı). Renkler değişmez.', price: PRICES.convert },
-  call: { name: 'Otobüs Çağır', desc: 'İstediğin bir otobüsü, yolu kapalı olsa bile park alanına çağırır.', price: PRICES.call },
+  undo: { name: 'Geri Al', desc: 'Son hamleni geri alır: araç ve yolcular eski yerine döner.', price: PRICES.undo },
+  hint: { name: 'İpucu', desc: 'Çözücüden kazandıran bir sonraki hamleyi gösterir.', price: PRICES.hint },
+  call: { name: 'Çağır', desc: 'Seçtiğin araç, yolu kapalı olsa bile uçarak park yerine gelir.', price: PRICES.call },
+  shuffle: { name: 'Karıştır', desc: 'Yolcuları yeniden dizer: park etmiş araçların yolcuları hemen banda gelir.', price: PRICES.shuffle },
+  vip: { name: 'VIP Hakkı', desc: 'Bir aracı VIP pistine uçur ya da seçtiğin renk için ekstra VIP araç çağır.', price: PRICES.vip },
   extraSlot: { name: 'Ek Park Yeri', desc: 'Bu seviye için bir park yeri açar.', price: PRICES.extraSlot },
-  vip: { name: 'VIP Hakkı', desc: 'Seçtiğin otobüsü VIP alanına gönderir; kendi rengindeki yolcuları kuyruğun her yerinden alır.', price: PRICES.vip },
-  shuffle: { name: 'Karıştır', desc: 'Otobüs ve yolcu renklerini karıştırır (konum ve çözülebilirlik değişmez).', price: PRICES.shuffle },
 };
 
 export const DAILY_REWARDS = [

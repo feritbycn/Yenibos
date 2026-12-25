@@ -1,6 +1,4 @@
 import { Game } from './game.js';
-import { Presence } from './presence.js';
-import { watchGrants } from './realtime.js';
 import * as __E from './engine.js';
 import * as __CFG from './config.js';
 import { solve as __solve } from './solver.js';
@@ -29,17 +27,9 @@ function splashTick() {
   else setTimeout(() => document.getElementById('loading')?.classList.add('gone'), MIN_SPLASH ? 250 : 0);
 }
 if (MIN_SPLASH) splashTick(); else { if (bar) bar.style.width = '100%'; setTimeout(() => document.getElementById('loading')?.classList.add('gone'), 400); }
-document.addEventListener('visibilitychange', () => { if (document.hidden) game.notifier.reschedule(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { game.notifier.reschedule(); game.sound.suspend(); } else game.sound.resume(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.phase === 'play' && !game.paused && !game.ui.hasModal) game.pause(); });
 setTimeout(() => game.updater?.check(), 3000);
-if (window.Capacitor?.isNativePlatform?.()) {
-  game.presence = new Presence(game.save, {
-    onGrant: (g) => game.applyGrant(g), chooseSave: (c) => game.ui.chooseSave(c), restore: (json, done) => game.restoreSave(json, done),
-    onAccount: () => { if (game.phase === 'menu') game.ui.renderMenu(); }, isBusy: () => game.adOpen, watch: watchGrants,
-    google: window.Capacitor.Plugins?.GoogleLogin || window.Capacitor.registerPlugin?.('GoogleLogin'),
-  });
-  game.presence.start(); if (game.phase === 'menu') game.ui.renderMenu();
-}   // yalnızca telefonda; tarayıcı/test sayılmaz
 document.addEventListener('visibilitychange', () => { if (!document.hidden && game.phase === 'menu') setTimeout(() => game.updater?.check(), 800); });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 // Android geri tuşu (Capacitor)
@@ -50,4 +40,4 @@ document.addEventListener('backbutton', () => {
 
 // test/ekran görüntüsü için: ?start=N seviyeyi doğrudan başlatır (eğitim bayrakları açık sayılır)
 const st = params.get('start');
-if (st) setTimeout(() => { const t = game.save.data.tutorial; t.l1 = t.l2 = t.vip = true; game.ui.closeAll(); game.startLevel(+st); }, 700);
+if (st) setTimeout(() => { const t = game.save.data.tutorial; t.l1 = t.l2 = t.vip = t.v8 = t.v9 = true; if (!params.has('intro')) t.intro = { call: true, vipcall: true, shuffle: true, undo: true, tunnel: true, hidden: true, multi: true }; game.ui.closeAll(); game.startLevel(+st); }, 700);

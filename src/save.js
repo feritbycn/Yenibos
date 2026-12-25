@@ -7,10 +7,11 @@ export const defaults = () => ({
   owned: { style: ['city'], rim: ['steel'], palette: ['vivid'], trail: ['dust'], vipSkin: ['gold'], emblem: ['none'] },
   equipped: { style: 'city', rim: 'steel', palette: 'vivid', trail: 'dust', vipSkin: 'gold', emblem: 'none' },
   perm: { slots: 0 },
-  powerups: { undo: 2, hint: 2, recall: 1, call: 1, convert: 1, extraSlot: 1, moves: 1, time: 1, vip: 1, shuffle: 1 },
-  temp: { slotVersion: 2, level: 0, slots: [], conv: 0, vipCalls: 0 },
-  tutorial: { l1: false, l2: false, vip: false, intro: {}, enabled: true },
-  settings: { sound: true, vibe: true, quality: 'high' },
+  powerups: { undo: 2, hint: 2, recall: 1, call: 1, convert: 1, extraSlot: 1, moves: 1, time: 1, vip: 0, shuffle: 1 },   // ilk VIP hakkı 6. seviyede hediye edilir (gifts.vip6)
+  gifts: { vip6: false },
+  temp: { level: 0, slots: [], conv: 0, vipCalls: 0 },
+  tutorial: { l1: false, l2: false, vip: false, v8: false, v9: false, intro: {}, enabled: true },
+  settings: { sound: true, music: true, vibe: true, shake: true, quality: 'high' },
   daily: { lastClaim: '', streak: 0 },
   quests: { date: '', list: [], progress: {}, claimed: {} },
   ach: { unlocked: {}, claimed: {} },
@@ -21,8 +22,6 @@ export const defaults = () => ({
   best: {},
   lb: { week: '', levels: {} },
   inboxDone: [],
-  adBy: {},            // hangi ödül için kaç reklam izlendi { yer: adet }
-  activity: [],        // son oyun etkinlikleri { t: zaman, k: tür, p: ayrıntı, v: sayı } (yönetim panelinde görünür)
   ads: { since: 0, nextAt: 4, last: 0, removed: false, offers: 0, offerDay: '', offerLevel: 0 },
   notif: { enabled: false, asked: false },
   supply: { day: '', claimed: {}, nextAt: 0 },
@@ -52,9 +51,11 @@ export function sanitize(raw) {
   out.perm.slots = num(obj(r.perm).slots, 0, 0, 3);
   const pu = obj(r.powerups); out.powerups = {};
   for (const k of Object.keys(d.powerups)) out.powerups[k] = num(pu[k], d.powerups[k], 0, 999);
-  const t = obj(r.temp); out.temp = { slotVersion: 2, level: num(t.level, 0), slots: t.slotVersion === 2 && Array.isArray(t.slots) ? t.slots.filter((x) => Number.isInteger(x) && x >= 0 && x < 7) : [], conv: num(t.conv, 0, 0, 99), vipCalls: num(t.vipCalls, 0, 0, 99) };
-  const tu = obj(r.tutorial); out.tutorial = { l1: !!tu.l1, l2: !!tu.l2, vip: !!tu.vip, intro: { call: !!obj(tu.intro).call, vipcall: !!obj(tu.intro).vipcall, shuffle: !!obj(tu.intro).shuffle }, enabled: tu.enabled !== false };
-  const se = obj(r.settings); out.settings = { sound: se.sound !== false, vibe: se.vibe !== false, quality: ['low', 'medium', 'high'].includes(se.quality) ? se.quality : 'high' };
+  // Eski sürümler VIP hakkını başlangıçta veriyordu: o kayıtlarda hediye VERİLMİŞ sayılır, sayı aynen korunur.
+  out.gifts = { vip6: r.gifts ? !!obj(r.gifts).vip6 : 'vip' in pu };
+  const t = obj(r.temp); out.temp = { level: num(t.level, 0), slots: Array.isArray(t.slots) ? t.slots.filter((x) => Number.isInteger(x) && x >= 0 && x < 7) : [], conv: num(t.conv, 0, 0, 99), vipCalls: num(t.vipCalls, 0, 0, 99) };
+  const tu = obj(r.tutorial); out.tutorial = { l1: !!tu.l1, l2: !!tu.l2, vip: !!tu.vip, v8: !!tu.v8, v9: !!tu.v9, intro: Object.fromEntries(['call', 'vipcall', 'shuffle', 'undo', 'tunnel', 'hidden', 'multi'].map((k) => [k, !!obj(tu.intro)[k]])), enabled: tu.enabled !== false };
+  const se = obj(r.settings); out.settings = { music: se.music !== false, shake: se.shake !== false, sound: se.sound !== false, vibe: se.vibe !== false, quality: ['low', 'medium', 'high'].includes(se.quality) ? se.quality : 'high' };
   const da = obj(r.daily); out.daily = { lastClaim: str(da.lastClaim, ''), streak: num(da.streak, 0, 0, 7) };
   const qu = obj(r.quests); out.quests = { date: str(qu.date, ''), list: Array.isArray(qu.list) ? qu.list.filter((q) => q && typeof q.id === 'string').slice(0, 6) : [], progress: obj(qu.progress), claimed: obj(qu.claimed) };
   const ac = obj(r.ach); out.ach = { unlocked: obj(ac.unlocked), claimed: obj(ac.claimed) };
@@ -70,8 +71,6 @@ export function sanitize(raw) {
   out.premium = { owned: obj(obj(r.premium).owned) };
   const cu = obj(r.cur); out.cur = { level: num(cu.level, 0), fails: num(cu.fails, 0, 0, 999), rescues: num(cu.rescues, 0, 0, 999), startedAt: num(cu.startedAt, 0, 0, 4e12) };
   out.inboxDone = Array.isArray(r.inboxDone) ? r.inboxDone.filter((x) => typeof x === 'string').slice(-200) : [];
-  out.activity = Array.isArray(r.activity) ? r.activity.filter((x) => x && typeof x.k === 'string').slice(-30).map((x) => ({ t: num(x.t, 0, 0, 4e12), k: x.k.slice(0, 12), p: str(x.p, '').slice(0, 24), v: num(x.v, 0) })) : [];
-  out.adBy = {}; for (const [k, v] of Object.entries(obj(r.adBy)).slice(0, 40)) if (/^[a-zA-Z0-9-]{1,24}$/.test(k)) out.adBy[k] = num(v, 0, 0, 1e6);
   const ad = obj(r.ads); out.ads = { since: num(ad.since, 0, 0, 999), nextAt: num(ad.nextAt, 4, 3, 9), last: num(ad.last, 0, 0, 4e12), removed: ad.removed === true, offers: num(ad.offers, 0, 0, 99), offerDay: str(ad.offerDay, ''), offerLevel: num(ad.offerLevel, 0, 0, 1e6) };
   const nf = obj(r.notif); out.notif = { enabled: nf.enabled === true, asked: nf.asked === true };
   const st = obj(r.stats); out.stats = {}; for (const k of Object.keys(d.stats)) out.stats[k] = num(st[k], 0);

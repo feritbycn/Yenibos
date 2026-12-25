@@ -1,57 +1,94 @@
 // Motor + seviye testleri (tarayıcısız). Çalıştır: npm test
 import esbuild from 'esbuild'; import os from 'node:os'; import path from 'node:path'; import fs from 'node:fs';
-const entry = `export * from './src/engine.js'; export * from './src/solver.js'; export * from './src/levels.js'; export * from './src/config.js'; export * from './src/clockmath.js'; export { shuffleLayout, genStage } from './src/levelgen.js'; export { makeRng } from './src/rng.js'; export { Clock } from './src/time.js'; export { LocalBackend } from './src/backend.js'; export { sanitize, defaults } from './src/save.js';`;
+const entry = `export * from './src/engine.js'; export * from './src/solver.js'; export * from './src/levels.js'; export * from './src/levelgen.js'; export * from './src/config.js'; export * from './src/clockmath.js'; export { makeRng } from './src/rng.js'; export { Clock } from './src/time.js'; export { LocalBackend } from './src/backend.js'; export { sanitize, defaults } from './src/save.js';`;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bpd-')); const out = path.join(tmp, 'bundle.mjs');
 await esbuild.build({ stdin: { contents: entry, resolveDir: process.cwd(), loader: 'js' }, bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'silent', loader: { '.json': 'json' } });
 const M = await import(out);
-const { capOf, seatsOf, canAddSeat, canGrow, addSeat, starsForMoves, levelScore, dayKeyOf, weekKeyOf, weekdayOf, dayDiffKeys, Clock, LocalBackend, sanitize, defaults, BACKEND, VIP_CALL_PRICE, MAX_REVIVES, levelParams, makeState, tap, settle, evaluate, solve, replay, getLevel, PREBUILT_COUNT, blockers, recall, convertColor, vipSend, shuffleLayout, makeRng, PACKS, callMatching, unlockSlot, SLOTS_BASE, SLOTS_TOTAL, boardStep, depart } = M;
+const { starsForMoves, levelScore, dayKeyOf, weekKeyOf, weekdayOf, dayDiffKeys, Clock, LocalBackend, sanitize, defaults, BACKEND, VIP_CALL_PRICE, MAX_REVIVES, makeState, tap, settle, evaluate, solve, replay, getLevel, PREBUILT_COUNT, makeRng, clone, Sim, SLOTS, targetFor, playerWinRate, makeLevel, fallbackStages, remaining, vipExtra, vipExtraTargets, rectOf, hit, blockers, movableBuses, shufflePassengers, vipSend, callBus, takeAnywhere, expand, garageRect, freeSlotCount } = M;
 let pass = 0, fail = 0;
 const t = (name, ok, extra = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? ' — ' + extra : '')); };
+const count = (a) => a.reduce((m, c) => { if (c >= 0) m[c] = (m[c] || 0) + 1; return m; }, {});
 
-// ---- Seviye kataloğu
-t(`En az 30 seviye hazır (bulunan: ${PREBUILT_COUNT})`, PREBUILT_COUNT >= 30);
-let allOk = true, multi = [];
-for (let n = 1; n <= PREBUILT_COUNT; n++) {
-  const L = getLevel(n);
-  if (L.stages.length > 1) multi.push(n);
-  const opts = { slotsOpen: L.slotsBase, moveLimit: L.moveLimit ?? null };
-  for (const [i, st] of L.stages.entries()) {
-    const r = replay(st, { slotsOpen: st.slots ?? L.slotsBase, moveLimit: L.moveLimit ?? null }, st.solution);
-    const sv = solve(makeState(st, { slotsOpen: st.slots ?? L.slotsBase }), { useVip: false });
-    if (!r.ok || !sv.solved) { allOk = false; console.log(`  L${n} aşama ${i} çözülemedi`, r.reason, sv.solved); }
-  }
-  void opts;
-}
-t(`Hazır ${PREBUILT_COUNT} seviyenin her aşaması çözücü + motor tekrarıyla çözülüyor`, allOk);
-t('26–30. seviyeler çok aşamalı', [26, 27, 28, 29, 30].every((n) => multi.includes(n)), 'çok aşamalı: ' + multi.join(','));
-t('1. seviye tek aşamalı eğitim (3 otobüs)', getLevel(1).stages.length === 1 && getLevel(1).stages[0].buses.length === 3);
-
-// ---- Çalışma anında üretilen seviyeler (41+) - tanıtım sırası doğrulanıyor
-let genOk = true; const t0 = Date.now();
-for (let n = 41; n <= 90; n++) { try { const L = getLevel(n); for (const st of L.stages) if (!replay(st, { slotsOpen: st.slots ?? L.slotsBase }, st.par).ok) genOk = false; } catch (e) { genOk = false; console.log('  gen', n, e.message); } }
-t('41–90. seviyeler çalışma anında üretiliyor ve tanık sırasıyla çözülüyor', genOk, `${Date.now() - t0} ms`);
-t('Seviye üretimi deterministik', JSON.stringify(getLevel(55)) === JSON.stringify(getLevel(55)));
-
-// ---- Tam kapasite: her renk için otobüs koltukları toplamı = o renkteki yolcu sayısı (boş koltukla giden otobüs yok)
+// ---- Bölüm kataloğu
+const ST = (n) => getLevel(n).stages;
 {
-  let bad = []; let total = 0; let taxis = 0;
-  const check = (n, L) => { L.stages.forEach((st, si) => {
-    const seats = {}, pass = {};
-    for (const b of st.buses) { if (b.v) continue; const sc = b.s ?? seatsOf(b.l, false); seats[b.c] = (seats[b.c] || 0) + sc; if (b.l === 1) taxis++; if (sc > capOf(b.l) || sc < 1) bad.push(`L${n} koltuk>kapasite`); }
-    for (const c of st.queue) pass[c] = (pass[c] || 0) + 1;
-    for (const c of new Set([...Object.keys(seats), ...Object.keys(pass)])) if ((seats[c] || 0) !== (pass[c] || 0)) bad.push(`L${n}/a${si} renk ${c}: koltuk ${seats[c] || 0} ≠ yolcu ${pass[c] || 0}`);
-    total++;
-  }); };
-  for (let n = 1; n <= PREBUILT_COUNT; n++) check(n, getLevel(n));
-  for (let n = 41; n <= 120; n++) check(n, getLevel(n));
-  t(`Tüm aşamalarda (1–120, ${total} aşama) her renkte koltuk toplamı = yolcu sayısı (boş koltuk yok)`, bad.length === 0, bad.slice(0, 4).join(' | '));
-  t('Taksi (1 hücre) en çok 4 koltuklu ve seviyelerde bulunuyor', capOf(1) === 4 && capOf(2) === 4 && capOf(3) === 6 && taxis > 0, `taksi sayısı: ${taxis}`);
+  let ok = true, bal = true, geo = true, off = [], capOk = true, four = true, sigs = new Set(), near = 0;
+  for (let n = 1; n <= PREBUILT_COUNT; n++) {
+    let W = 1; const [a, b] = targetFor(n);
+    ST(n).forEach((st, k) => {
+      if (!replay(st, SLOTS, st.par).ok) { ok = false; console.log('  çözüm hatası: bölüm', n); }
+      const seats = {}; for (const x of st.buses) seats[x.c] = (seats[x.c] || 0) + ({ 3: 32, 4: 48, 5: 64 })[x.l];
+      if (JSON.stringify(Object.entries(seats).sort()) !== JSON.stringify(Object.entries(count(expand(st.flow))).sort())) bal = false;
+      const s = makeState(st, SLOTS); if (s.ring.length !== st.cap || s.slotOpen.filter(Boolean).length !== 4) capOk = false;
+      const R = s.buses.filter((x) => x.st === 'board').map(rectOf).concat((st.garages || []).map(garageRect));
+      for (let i = 0; i < R.length; i++) { if (R[i].x < 0 || R[i].y < 0 || R[i].x + R[i].w > st.w || R[i].y + R[i].h > st.h) geo = false; for (let q = i + 1; q < R.length; q++) if (hit(R[i], R[q])) geo = false; }
+      sigs.add(JSON.stringify(st.buses.map((x) => [x.x, x.y, x.d, x.l]))); near++;
+      W *= playerWinRate(st, SLOTS, makeRng(n * 31 + k + 5), 500);
+    });
+    const se = 3 * Math.sqrt(Math.max(0.02, b * (1 - b)) / 500); if (W < a - se || W > b + se) off.push(`${n}:${W.toFixed(2)}`);
+  }
+  t(`Hazır ${PREBUILT_COUNT} bölümün hepsi gerçek motorda, 4 park yeri ve yardımsız kazanılıyor`, ok && PREBUILT_COUNT === 120);
+  t('Standart oyuncu kazanma oranı 120 bölümde hedef aralıkta (500 benzetim, örnekleme payıyla)', off.length === 0, off.join(' '));
+  t('Her renkte koltuk = yolcu', bal); t('Araçlar ve tüneller çakışmıyor', geo); t('Motor bant kapasitesi = bölüm kapasitesi, 4 açık park yeri', capOk && four); t('Her tahta farklı dizilimde', sigs.size === near);
 }
-{ // taksi: koltuk ekleme 3 → 4, uzatılamaz
-  const s = makeState({ w: 5, h: 5, buses: [{ c: 0, l: 1, d: 'R', x: 3, y: 0, s: 3 }, { c: 1, l: 2, d: 'R', x: 3, y: 2, s: 3 }], queue: [0, 0, 0, 1, 1, 1] });
-  t('Taksi 3 koltuklu: +1 koltukla 4 olur, sonra dolu', canAddSeat(s, 0) && addSeat(s, 0).ok && s.buses[0].seats === 4 && !canAddSeat(s, 0));
-  t('Taksi uzatılamaz; 2 hücrelik minibüs uzatılabilir', canGrow(s, 0) === null && canGrow(s, 1) !== null);
+{ let ok = true; for (const n of [121, 125, 140, 237, 500]) for (const st of fallbackStages(n)) ok &&= replay(st, SLOTS, st.par).ok; t('121+ yedek bölümler (ayna/renk) motorda kazanılıyor', ok);
+  const t0 = Date.now(); let g = true; for (const n of [121, 130, 140]) { const r = makeLevel(n, { runs: 400, tries: 200 }); const [a, b] = targetFor(n); const W = r ? r.reduce((x, st, i) => x * playerWinRate(st, SLOTS, makeRng(n + i), 800), 1) : 9; if (!r || !r.every((st) => replay(st, SLOTS, st.par).ok) || W < a - 0.04 || W > b + 0.04) { g = false; console.log('  ', n, W); } } t('121+ üretici aynı zorluk algoritmasıyla hedefte bölüm veriyor', g, `${Math.round((Date.now() - t0) / 3)} ms/bölüm`); }
+
+// ---- Çözücünün özet modeli motorla birebir aynı
+{
+  let same = true, moves = 0;
+  for (const n of [4, 9, 17, 26, 42, 60, 85]) for (let k = 0; k < 8; k++) {
+    const rng = makeRng(n * 100 + k); const s = makeState(ST(n)[0], { slotsOpen: 5 }); const sim = new Sim(clone(s)); let q = sim.root; settle(s);
+    for (;;) {
+      const a = movableBuses(s).map((b) => b.id).sort((x, y) => x - y), b = sim.moves(q).sort((x, y) => x - y); const ra = JSON.stringify(count(s.ring)), rb = JSON.stringify(Object.fromEntries([...q.cnt].map((c, i) => [i, c]).filter((e) => e[1])));
+      if (a.join() !== b.join() || ra !== rb || (s.done >= s.total) !== sim.won(q)) { same = false; break; }
+      if (!a.length || !freeSlotCount(s)) break; const id = a[rng.int(a.length)]; tap(s, id); settle(s); q = sim.play(q, id); moves++;
+    }
+  }
+  t('Çözücü modeli = gerçek motor (rastgele oyunlar, tüm bant kapasiteleri)', same, moves + ' hamle karşılaştırıldı');
 }
+{ // ipucu: 80 rastgele durumdan önerilen hamle gerçekten kazandırıyor
+  let good = 0, tot = 0, unsolv = 0, maxMs = 0; for (const n of [7, 15, 26, 45, 80, 110]) for (let k = 0; k < 14; k++) { const rng = makeRng(n * 9 + k), s = makeState(ST(n)[0], SLOTS); settle(s); const o = ST(n)[0].par; for (let i = 0; i < 3 + k; i++) { const id = rng() < 0.85 ? o.find((x) => s.buses[x].st === 'board' && movableBuses(s).some((b) => b.id === x)) : rng.pick(movableBuses(s))?.id; if (id === undefined || !freeSlotCount(s)) break; tap(s, id); settle(s); } if (evaluate(s).status !== 'playing') continue; const t0 = performance.now(); let r = solve(s, { maxNodes: 1500, known: o }); if (!r.solved && r.aborted) r = solve(s, { maxNodes: 12000 }); maxMs = Math.max(maxMs, performance.now() - t0); if (!r.solved) { unsolv++; continue; } tot++; const c = clone(s); let ok = true; for (const id of r.order) { ok &&= tap(c, id).ok; settle(c); } if (ok && evaluate(c).status === 'won') good++; }
+  t('İpucu: çözücünün her önerisi gerçek motorda kazandırıyor', good === tot && tot > 30, `${good}/${tot}, kazanılamaz/bilinmiyor ${unsolv}, en uzun ${Math.round(maxMs)} ms`);
+}
+{ // ekstra VIP
+  let bal = true, solv = 0, all = 0, noEmpty = true, slotSame = true, full = true;
+  for (const n of [6, 10, 23, 40, 75]) { const s0 = makeState(ST(n)[0], SLOTS); settle(s0); for (const id of ST(n)[0].par.slice(0, 4)) { if (freeSlotCount(s0) > 1) { tap(s0, id); settle(s0); } }
+    if (!solve(s0, { maxNodes: 6000 }).solved) continue;
+    for (const c of Object.keys(remaining(s0)).map(Number)) { all++; let any = false; for (const id of vipExtraTargets(s0, c)) { const s = clone(s0); const free = freeSlotCount(s); const parkedT = s.buses[id].st === 'parked'; const r = vipExtra(s, c, id); if (!r.ok) { bal = false; continue; } if (!vipExtra(s, c).ok) full &&= true; else full = false; if (!parkedT && freeSlotCount(s) !== free) slotSame = false;
+        const need = {}; for (const b of s.buses) if (b.st !== 'gone') need[b.color] = (need[b.color] || 0) + b.seats - b.boarded; for (const k of Object.keys(need)) if (!need[k]) delete need[k]; if (JSON.stringify(Object.entries(need).sort()) !== JSON.stringify(Object.entries(remaining(s)).sort())) bal = false;
+        settle(s); if (s.vipSlot !== null) bal = false; const q = solve(s, { maxNodes: 6000 }); if (q.solved && !any) { any = true; for (const m of q.order) { tap(s, m); settle(s); } if (evaluate(s).status !== 'won' || s.buses.some((b) => b.st !== 'gone')) noEmpty = false; } } if (any) solv++; } }
+  t('Ekstra VIP: kalan koltuk = kalan yolcu (her renk, her eşdeğer)', bal); t('Ekstra VIP normal park yeri harcamıyor; pist doluyken ikincisi engelleniyor; dolunca pist boşalıyor', slotSame && full); t('Ekstra VIP sonrası bölüm çözülebilir kalıyor, sonda boş araç kalmıyor', solv === all && noEmpty, `${solv}/${all} renk`);
+}
+{ // gizli araçlar
+  const n = 10, s = makeState(ST(n)[0], SLOTS); const h = s.buses.filter((b) => b.hidden); let leak = h.some((b) => movableBuses(s).includes(b)); settle(s); for (const id of ST(n)[0].par) { tap(s, id); settle(s); if (s.buses.some((b) => b.hidden && (b.st !== 'board' || movableBuses(s).includes(b)))) leak = true; } t('Gizli araçlar yalnızca önü kapalıyken gizli', h.length > 0 && !leak && s.buses.every((b) => !b.hidden), h.length + ' gizli araç'); }
+{ // kayıt: ilk VIP hakkı
+  const d = defaults(); const fresh = sanitize(JSON.parse(JSON.stringify(d))); const old = sanitize({ level: 40, coins: 777, powerups: { vip: 3, hint: 5 }, perm: { slots: 2 }, ads: { removed: true }, premium: { owned: { prem_vip: true } } }); const old0 = sanitize({ level: 12, powerups: { vip: 0 } });
+  t('Yeni oyuncu 0 VIP ile başlar, hediye bekler', fresh.powerups.vip === 0 && fresh.gifts.vip6 === false); t('Eski oyuncunun VIP hakkı korunur, ikinci hediye yok', old.powerups.vip === 3 && old.gifts.vip6 === true && old0.powerups.vip === 0 && old0.gifts.vip6 === true); t('Eski kayıtta jeton, seviye, kalıcı park, reklamsız ve premium korunur', old.coins === 777 && old.level === 40 && old.perm.slots === 2 && old.ads.removed && old.premium.owned.prem_vip === true && old.powerups.hint === 5); t('Hediye işareti kaydedilip geri okunuyor', sanitize({ ...fresh, gifts: { vip6: true } }).gifts.vip6 === true && sanitize(fresh).gifts.vip6 === false);
+}
+// ---- Kurallar
+{
+  const st = { w: 12, h: 8, buses: [{ c: 0, l: 3, d: 'L', x: 4, y: 0 }, { c: 1, l: 3, d: 'L', x: 0, y: 0 }, { c: 2, l: 4, d: 'R', x: 0, y: 4, g: 0 }, { c: 3, l: 3, d: 'R', x: 0, y: 4, g: 0 }], flow: [[0, 32], [1, 32], [2, 48], [3, 32]] };
+  st.garages = [{ x: -4, y: 4, d: 'R' }];
+  const s = makeState(st, { slotsOpen: 1 });
+  t('Önü kapalı araç çıkamaz, engel bildirilir', !tap(s, 0).ok && blockers(s, s.buses[0]).join() === '1');
+  t('Tünelde sıradaki araç bekler', s.buses[2].st === 'board' && s.buses[3].st === 'garage' && s.garages[0].queue.length === 1);
+  const r = tap(s, 2); t('Tünelden araç çıkınca sıradaki gelir', r.ok && r.released[0].id === 3 && s.buses[3].st === 'board');
+  t('Park yeri doluyken çıkış yok', tap(s, 1).reason === 'noslot'); settle(s);
+  t('Yalnızca aynı renk biner; dolan araç gider', s.buses[2].st === 'gone' && s.done === 48 && !s.ring.includes(2) && freeSlotCount(s) === 1);
+}
+{ const s = makeState({ w: 12, h: 8, buses: [{ c: 0, l: 3, d: 'L', x: 0, y: 0 }, { c: 1, l: 3, d: 'L', x: 0, y: 3 }], flow: [[1, 32], [0, 32]] }, { slotsOpen: 4 }); t('Park etmeden yolcu inmez', (settle(s), s.done === 0) && evaluate(s).status === 'playing'); }
+{ // kayıp: bantta karşılığı olmayan araç tek yeri kaplar
+  const s = makeState({ w: 12, h: 8, buses: [{ c: 5, l: 3, d: 'L', x: 0, y: 0 }, { c: 1, l: 5, d: 'L', x: 0, y: 2 }, { c: 1, l: 5, d: 'L', x: 0, y: 4 }, { c: 1, l: 5, d: 'L', x: 0, y: 6 }], flow: [[1, 192], [5, 32]] }, { slotsOpen: 1 });
+  tap(s, 0); settle(s); t('Yer dolu ve kimse binemiyorsa kayıp', evaluate(s).status === 'lost');
+  const v = clone(s); vipSend(v, 1); settle(v); t('VIP kayıptan kurtarır: park yeri harcamaz, her yerden yolcu alır', evaluate(v).status === 'playing' && v.buses[1].st === 'gone' && freeSlotCount(v) === 1);
+  const c = clone(s); let n = 0; while (takeAnywhere(c, 0)) n++; settle(c); t('Kurtarma: araç eksik yolcularıyla dolup gider', n === 32 && c.buses[0].st === 'gone' && evaluate(c).status === 'playing');
+  const b0 = count(s.ring.concat(s.feedL.slice(s.li), s.feedR.slice(s.ri))); const h = clone(s); shufflePassengers(h, makeRng(3)); const b1 = count(h.ring.concat(h.feedL, h.feedR));
+  t('Karıştır: yolcu sayıları aynı, park etmiş aracın yolcusu banda gelir', JSON.stringify(b0) === JSON.stringify(b1) && count(h.ring)[5] === 32); settle(h); t('Karıştır sonrası oyun devam eder', evaluate(h).status === 'playing');
+}
+{ const s = makeState(getLevel(21).stages[0], { slotsOpen: 4 }); const b = s.buses.find((x) => x.st === 'board' && blockers(s, x).length); const r = callBus(s, b.id); t('Çağır: yolu kapalı araç park yerine gelir', r.ok && s.slots[r.slot] === b.id); }
+
+
 { // yıldızlar hamle sayısına göre
   const a = starsForMoves(10, 10), b = starsForMoves(11, 10), c = starsForMoves(14, 10), d = starsForMoves(20, 10), e = starsForMoves(7, 5), f = starsForMoves(9, 5);
   t('Yıldız: gereken hamleyle bitiren 3 yıldız', a.stars === 3 && a.extra === 0);
@@ -96,113 +133,4 @@ t('VIP hakkı bedeli 100 jeton, en çok 3 geri alma', VIP_CALL_PRICE === 100 && 
   t('Yerel sıralama: aynı seviyenin en iyisi sayılır (şişirme yok)', r.me.score === 2 * levelScore({ stars: 3, extra: 0 }) && r.local === true && r.simulated === true, String(r.me.score));
 }
 
-// ---- Motor birim testleri
-const mk = (buses, queue, o = {}) => makeState({ w: 5, h: 5, buses, queue }, o);
-{ // engel
-  const s = mk([{ c: 0, l: 2, d: 'R', x: 0, y: 0 }, { c: 1, l: 2, d: 'R', x: 3, y: 0 }], [0, 0, 0, 0, 1, 1, 1, 1]);
-  const r = tap(s, 0); t('Engelli otobüs hareket etmez (blocked)', !r.ok && r.reason === 'blocked' && r.blockers.includes(1));
-  const r2 = tap(s, 1); t('Yolu açık otobüs park alanına gider', r2.ok && s.buses[1].st === 'parked');
-}
-{ // kapı penceresi (ilk 3 yolcu) + pencere dışı yolcu binemez
-  const s = mk([{ c: 0, l: 1, s: 2, d: 'R', x: 3, y: 0 }], [1, 0, 0]);
-  tap(s, 0); settle(s);
-  t('Kapıdaki (ilk 3) yolcu, öndeki başka renk olsa da kendi renginde otobüse biner', s.qi === 2 && s.buses[0].st === 'gone' && s.queue[s.qi] === 1);
-  const s2 = mk([{ c: 0, l: 1, s: 2, d: 'R', x: 3, y: 0 }], [1, 1, 1, 0, 0]);
-  tap(s2, 0); settle(s2);
-  t('Kapı penceresi dışındaki (4.) yolcu binemez', s2.qi === 0 && s2.buses[0].boarded === 0);
-}
-{ // sarı + kırmızı yan yana: iki otobüs de aynı anda yolcu alır
-  const s = mk([{ c: 2, l: 1, s: 2, d: 'R', x: 3, y: 0 }, { c: 1, l: 1, s: 2, d: 'R', x: 3, y: 1 }], [2, 1, 2, 1]);
-  tap(s, 0); tap(s, 1); settle(s);
-  t('Sarı ve kırmızı yan yana: iki otobüs de dolup kalkar (4 yolcu)', s.qi === 4 && s.buses[0].st === 'gone' && s.buses[1].st === 'gone');
-}
-{ // kapasite ve kalkış
-  const s = mk([{ c: 0, l: 1, s: 2, d: 'R', x: 3, y: 0 }], [0, 0, 0]);
-  tap(s, 0); const ev = settle(s);
-  t('Dolan otobüs kalkar, park yeri boşalır (2 koltuk)', ev.length === 2 && ev[1].full && s.buses[0].st === 'gone' && s.slots.every((x) => x === null) && s.qi === 2);
-}
-{ // park yeri dolu
-  const bs = []; for (let i = 0; i < 5; i++) bs.push({ c: 3 + (i % 3), l: 1, s: 2, d: 'R', x: 4, y: i });
-  const s = mk(bs, [0, 0], { slotsOpen: 4 });
-  for (let i = 0; i < 4; i++) tap(s, i);
-  const r = tap(s, 4); t('Tüm açık park yerleri doluyken otobüs çıkamaz (noslot)', !r.ok && r.reason === 'noslot');
-  t('Yer kalmayınca kayıp ilan edilir', evaluate(s).status === 'lost');
-  unlockSlot(s); const r2 = tap(s, 4); t('Ek park yeri açılınca otobüs çıkabilir', r2.ok);
-}
-{ // VIP hakkı: seçilen otobüs VIP alanına gider, kendi rengini kuyruğun HER yerinden alır (önce öndekiler)
-  const q = [0, 1, 2, 2, 1, 0, 2, 2, 0, 0, 1, 2, 2];                       // pencere 3: mavi otobüs ilk 3'te mavi görmez ama kuyruğun derininde var
-  const s = mk([{ c: 2, l: 3, d: 'R', x: 0, y: 0 }, { c: 0, l: 1, s: 4, d: 'R', x: 2, y: 2 }, { c: 1, l: 2, d: 'R', x: 0, y: 3 }], q);
-  const r = vipSend(s, 0);
-  t('VIP hakkı: yolu kapalı olsa da otobüs VIP alanına gönderilir', r.ok && s.vipSlot === 0 && s.buses[0].st === 'parked' && s.buses[0].slot === 'V');
-  const ev = settle(s);
-  t('VIP otobüs sadece kendi rengini alır ve 6 koltuğu kuyruğun her yerinden doldurur', ev.length === 6 && ev.every((e) => e.color === 2) && s.buses[0].boarded === 6 && s.vipSlot === null);
-  t('VIP boşalınca kalkar; kalan kuyruğun sırası korunur', s.queue.slice(s.qi).join('') === '0110001');
-  const r2 = vipSend(s, 1); const r3 = vipSend(s, 2); t('VIP alanı doluyken ikinci VIP gönderilemez', r2.ok && !r3.ok && r3.reason === 'vipfull');
-}
-{ // VIP alanındaki otobüs rengi yoksa yolcu almaz (joker yok)
-  const s = mk([{ c: 3, l: 2, d: 'R', x: 0, y: 0 }], [0, 1, 2]);
-  vipSend(s, 0); const ev = settle(s); t('VIP alanındaki otobüs başka renkten yolcu almaz', ev.length === 0 && s.buses[0].boarded === 0);
-}
-{ // Karıştır: yerleşim sığar, çakışmaz, çözülebilirlik kontrolü
-  const L = getLevel(12); const st = L.stages[0]; const s0 = makeState(st, { slotsOpen: L.slotsBase });
-  const rng = makeRng(5); let okAny = false, overlap = false;
-  for (let k = 0; k < 6; k++) {
-    const lay = shuffleLayout(s0.buses.map((b) => ({ id: b.id, len: b.len })), s0.w, s0.h, rng);
-    if (!lay) continue; okAny = true;
-    const occ = new Set(); const tst = JSON.parse(JSON.stringify(s0));
-    for (const p of lay) { const b = tst.buses[p.id]; b.x = b.x0 = p.x; b.y = b.y0 = p.y; b.dir = p.d; }
-    for (const b of tst.buses) for (const [x, y] of M.cellsOf(b)) { const kk = x + ',' + y; if (occ.has(kk) || x < 0 || y < 0 || x >= tst.w || y >= tst.h) overlap = true; occ.add(kk); }
-  }
-  t('Karıştır: otobüsler çakışmadan ve tahta içinde yeniden dizilir', okAny && !overlap);
-}
-t('Paketler: her paketin fiyatı tek tek alım toplamından ucuz', PACKS.every((pk) => pk.price < Object.entries(pk.items).reduce((a, [k, n]) => a + n * ({ undo: 60, hint: 40, recall: 80, call: 120, vip: 100, shuffle: 90 }[k] || 0), 0)));
-t('Çözümle bitince hiçbir otobüs boş/yarım bekleyemez: tüm otobüsler dolup gider (40 seviye)', (() => { for (let n = 1; n <= PREBUILT_COUNT; n++) { const L = getLevel(n); for (const st of L.stages) { const r = replay(st, { slotsOpen: st.slots ?? L.slotsBase }, st.solution); if (!r.ok || !r.state.buses.every((b) => b.st === 'gone' && b.boarded === b.seats)) return false; } } return true; })());
-t('Hiçbir hazır seviyede VIP (joker) otobüs yok', (() => { for (let n = 1; n <= PREBUILT_COUNT; n++) for (const st of getLevel(n).stages) if (st.buses.some((b) => b.v)) return false; return true; })());
-{ // geri çağır
-  const s = mk([{ c: 0, l: 2, d: 'R', x: 2, y: 0 }], [1]); tap(s, 0); settle(s);
-  const r = recall(s, 0); t('Geri çağır: otobüs başlangıç hücrelerine döner', r.ok && s.buses[0].st === 'board' && s.buses[0].x === 2 && s.slots.every((x) => x === null));
-}
-{ // dönüştür
-  const s = mk([{ c: 0, l: 2, d: 'R', x: 2, y: 0 }], [1]); const seats = s.buses[0].seats; const r = convertColor(s, 0, 1);
-  t('Renk dönüştürme kapasiteyi değiştirmez', r.ok && s.buses[0].color === 1 && s.buses[0].seats === seats);
-}
-{ // çağır
-  const s = mk([{ c: 2, l: 1, s: 2, d: 'R', x: 3, y: 0 }, { c: 2, l: 1, s: 2, d: 'R', x: 3, y: 1 }], [2, 2]);
-  const r = callMatching(s); settle(s); t('Çağır: baştaki yolcunun rengindeki otobüs park eder ve yolcu biner', r.ok && s.qi === 2);
-}
-{ // hamle limiti
-  const s = mk([{ c: 0, l: 1, s: 2, d: 'R', x: 3, y: 0 }, { c: 0, l: 1, s: 2, d: 'R', x: 3, y: 1 }], [0, 0, 0, 0], { moveLimit: 1 });
-  tap(s, 0); settle(s); const r = tap(s, 1); t('Hamle limiti dolunca hamle reddedilir ve oyun kaybedilir', !r.ok && r.reason === 'limit' && evaluate(s).status === 'lost');
-}
-t('Varsayılan: 4 açık, toplam 7 park yeri', SLOTS_BASE === 4 && SLOTS_TOTAL === 7);
-
-// ---- v7: sınırsız hamle + renk karıştırma
-{
-  let unl = true;
-  for (const n of [1, 10, 40, 70, 100, 130]) { const L = getLevel(n); const st = makeState(L.stages[0], { slotsOpen: L.slotsBase }); if (st.moveLimit !== null || L.moveLimit || L.timeLimit) unl = false; }
-  t('Seviyelerde hamle/süre sınırı alanı yok (sınırsız hamle)', unl);
-  const L = getLevel(12); const st = makeState(L.stages[0], { slotsOpen: L.slotsBase });
-  let ended = false; for (let i = 0; i < 400; i++) { const b = st.buses.find((x) => x.st === 'board'); if (!b) break; M.tap(st, b.id); if (M.evaluate(st).reason === 'moves') ended = true; }
-  t('400 dokunuş sonrası "hamle bitti" kaybı oluşmaz', !ended && st.moveLimit === null);
-  let okAll = true, solvedSame = true, changed = true, log = [];
-  for (const n of [3, 8, 15, 22, 30, 45, 60, 80, 100]) {
-    const Lv = getLevel(n); const s0 = makeState(Lv.stages[0], { slotsOpen: Lv.slotsBase });
-    const rng = makeRng(n * 977); const map = M.colorShuffleMap(s0, rng, 7);
-    if (!map) { okAll = false; log.push('map yok ' + n); continue; }
-    const vals = Object.values(map), keys = Object.keys(map);
-    const bij = new Set(vals).size === vals.length && keys.every((k) => map[k] !== +k);
-    const s1 = M.clone(s0); M.applyColorMap(s1, map);
-    const same = s1.buses.every((b, i) => b.x === s0.buses[i].x && b.y === s0.buses[i].y && b.dir === s0.buses[i].dir && b.len === s0.buses[i].len && b.seats === s0.buses[i].seats);
-    const a = M.solve(M.clone(s0), { useVip: false, maxNodes: 300000 }), b2 = M.solve(M.clone(s1), { useVip: false, maxNodes: 300000 });
-    if (!(bij && same)) okAll = false; if (a.solved !== b2.solved || (a.aborted !== b2.aborted && !a.solved)) solvedSame = false;
-    if (!s1.buses.some((b, i) => b.color !== s0.buses[i].color)) changed = false;
-    log.push(`${n}:${a.solved}/${b2.solved}`);
-  }
-  t('Renk karıştırma: birebir eşleme, konum/yön/boyut aynı', okAll, log.join(' '));
-  t('Renk karıştırma çözülebilirliği değiştirmez (önce/sonra aynı çözücü sonucu)', solvedSame, log.join(' '));
-  t('Renk karıştırma renkleri gerçekten değiştirir', changed);
-}
-
-console.log(JSON.stringify({ pass, fail }));
-fs.rmSync(tmp, { recursive: true, force: true });
-process.exit(fail ? 1 : 0);
+console.log(`\n${pass} geçti, ${fail} kaldı`); process.exit(fail ? 1 : 0);
