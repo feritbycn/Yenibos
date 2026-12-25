@@ -26,7 +26,7 @@ Referans görsellerdeki oyun türünden esinlenilmiştir; modeller, arayüz, sev
 Ayarlar: araç koltukları `VEHICLES`, bant boyu `RING_ROWS`, güç açılışları `UNLOCKS` (`src/config.js`); bant hızı `BELT_V` (`src/scene.js`); zorluk `levelParams` (`src/levelgen.js`, sonra `npm run levels`).
 
 ## Geçici / kalıcı park yeri
-- **Reklamla ek park yeri = yalnızca o seviye için geçici.** Kayıtta `temp.slots` olarak ayrı tutulur, sonraki seviyede sıfırlanır.
+- **Reklamla ek park yeri = yalnızca o seviye için geçici.** Her bölüm başlangıcında sıfırlanır (oyun kapatılıp açılınca, menüye dönünce, yeniden başlatınca, bölüm geçince).
 - **Kalıcı park yeri = jetonla satın alınır** (`perm.slots`, en fazla 3), kayıt dosyasında kalıcıdır.
 - Reklam ödülü yalnızca reklam **gerçekten tamamlanınca** verilir; ödül jetonu bir kez kullanılır.
 

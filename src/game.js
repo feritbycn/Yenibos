@@ -219,7 +219,7 @@ export class Game {
     const d = this.save.data;
     this.levelN = n; this.vipExtraUsed = 0; this.lvl = this.peekLevel(n); this.stageIdx = 0; this.assists = 0; this.prevPassengers = 0; this.vipCounted = false; this.paused = false;
     this.moveCount = 0; this.prevNormal = 0; this.moveLog = []; this.revives = 0; this.neededMoves = this.lvl.stages.reduce((a, st) => a + st.buses.length, 0); this.totalAll = this.lvl.stages.reduce((a, st) => a + st.flow.reduce((x, r) => x + r[1], 0), 0);
-    if (d.temp.level !== n) d.temp = { level: n, slots: [], conv: 0, vipCalls: 0 };
+    d.temp = { level: n, slots: [], conv: 0, vipCalls: 0 };      // geçici park yeri yalnızca bu deneme içindir: oyun kapanınca, menüye dönünce ya da bölüm geçince kapanır
     this.timeLeft = null;           // süre ve hamle sınırı yok
     if (d.cur.level !== n) d.cur = { level: n, fails: 0, rescues: 0, startedAt: Clock.now() };
     this.grantVipGift(); this.phase = 'play';
@@ -268,7 +268,7 @@ export class Game {
     }, delay);
   }
 
-  restart() { this.ui.closeAll(); const d = this.save.data; d.temp = { level: this.levelN, slots: [], conv: 0, vipCalls: 0 }; this.startLevel(this.levelN); }
+  restart() { this.ui.closeAll(); this.startLevel(this.levelN); }
   /** Seviye sonu: 4-5 seviyede bir zorunlu (ödülsüz) reklam; arada bir (seyrek) reklamsız teklifi. */
   async nextLevel() {
     try { await this.levelBreak(); } catch { /* reklam/teklif hatası oyunu durdurmaz */ }
