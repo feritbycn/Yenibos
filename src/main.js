@@ -35,7 +35,7 @@ setTimeout(() => game.updater?.check(), 3000);
 if (window.Capacitor?.isNativePlatform?.()) {
   game.presence = new Presence(game.save, {
     onGrant: (g) => game.applyGrant(g), chooseSave: (c) => game.ui.chooseSave(c), restore: (json, done) => game.restoreSave(json, done),
-    onAccount: () => { if (game.phase === 'menu') game.ui.renderMenu(); }, isBusy: () => game.adOpen, watch: watchGrants, version: () => game.updater.version(),
+    onAccount: () => { if (game.phase === 'menu') game.ui.renderMenu(); }, isBusy: () => game.adOpen, watch: watchGrants, app: window.Capacitor.Plugins?.AppUpdater, version: () => game.updater.version(),
     google: window.Capacitor.Plugins?.GoogleLogin || window.Capacitor.registerPlugin?.('GoogleLogin'),
   });
   game.presence.start(); if (game.phase === 'menu') game.ui.renderMenu();

@@ -48,6 +48,24 @@ public class AppUpdaterPlugin extends Plugin {
         });
     }
 
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        appState(false);
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        appState(true);
+    }
+
+    private void appState(boolean active) {
+        JSObject r = new JSObject();
+        r.put("active", active);
+        notifyListeners("appState", r);
+    }
+
     private void status(PluginCall call, String s) {
         JSObject r = new JSObject();
         r.put("status", s);

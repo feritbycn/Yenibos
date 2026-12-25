@@ -107,7 +107,7 @@ export const BACKEND = {
  * webClientId: Firebase > Authentication > Google > Web client ID. Boşken Google giriş düğmesi görünmez.
  * apiKey boşsa özellik tamamen kapalıdır. Aynı değerler docs/admin/config.js içinde de olmalıdır.
  */
-export const PRESENCE = { apiKey: 'AIzaSyCmUa5FvdzOSmgdlTOkhtnA4Z66aLM9Fq8', projectId: 'buspuzzle-f7c84', webClientId: '575305540940-q5600mbntdl4c1asclnno85s56d9k4sk.apps.googleusercontent.com', everyMs: 120000, minGapMs: 60000 };
+export const PRESENCE = { apiKey: 'AIzaSyCmUa5FvdzOSmgdlTOkhtnA4Z66aLM9Fq8', projectId: 'buspuzzle-f7c84', webClientId: '575305540940-q5600mbntdl4c1asclnno85s56d9k4sk.apps.googleusercontent.com', everyMs: 60000, minGapMs: 30000 };
 /** Oyun nesli: yönetim paneli 'Yeni sürüm / Eski sürüm' ayrımını bununla yapar (eski sürümler göndermez). */
 export const GAME_GEN = 9;
 

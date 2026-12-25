@@ -34,7 +34,7 @@ export class Presence {
     this.onAccount = opts.onAccount || (() => {});
     this.isBusy = opts.isBusy || (() => false); // reklam açıkken "çevrimdışı" yazma
     this.google = opts.google || null;          // yerel Google giriş eklentisi
-    this.watch = opts.watch || null; this.version = opts.version || (async () => 0); this.ver = 0;            // realtime.js watchGrants
+    this.watch = opts.watch || null; this.app = opts.app || null; this.paused = false; this.version = opts.version || (async () => 0); this.ver = 0;            // realtime.js watchGrants
     this.idToken = ''; this.idExp = 0; this.timer = null; this.busy = null; this.lastAt = 0; this.sentLevel = 0; this.sentAct = 0;
     this.deferred = false; this.signing = false; this.cloudReady = false; this.unwatch = null;
     try { this.cred = JSON.parse(this.store.getItem(LS_KEY)) || {}; } catch { this.cred = {}; }
@@ -48,8 +48,11 @@ export class Presence {
     if (!this.enabled) return;
     const acc = this.save.data.account;
     if (!acc.name) { acc.name = autoName(); this.save.save(true); }
-    document.addEventListener('visibilitychange', () => (document.hidden ? this._sleep() : this._wake()));
-    if (!document.hidden) this._wake();
+    const sync = () => { const off = document.hidden || this.paused; if (off === this.asleep) return; this.asleep = off; if (off) this._sleep(); else this._wake(); };
+    document.addEventListener('visibilitychange', sync);
+    // Yerel duraklama, sayfanın 'gizlendi' olayından önce gelir: oyun kaydırılarak kapatılsa da çıkış sinyali yetişsin.
+    this.app?.addListener?.('appState', (e) => { this.paused = !e.active; sync(); });
+    this.asleep = undefined; sync();
   }
   _wake() {
     clearInterval(this.timer);

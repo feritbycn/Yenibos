@@ -74,7 +74,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebas
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import { getFirestore, collection, doc, query, where, orderBy, limit, onSnapshot, getCountFromServer, getAggregateFromServer, sum, addDoc, setDoc, deleteDoc, documentId, serverTimestamp, Timestamp, FieldPath } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
-const $ = (id) => document.getElementById(id), MIN = 60000, DAY = 86400000, ONLINE = 3 * MIN;
+const $ = (id) => document.getElementById(id), MIN = 60000, DAY = 86400000, ONLINE = 3 * MIN, ONLINE_FAST = 90000;
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const say = (t, err) => { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; };
 const int = (v) => Math.trunc(Number(v)) || 0, num = (n) => int(n).toLocaleString('tr-TR'), ms = (t) => t?.toMillis?.() || 0;
@@ -82,7 +82,7 @@ const when = (t) => t ? new Date(t).toLocaleString('tr-TR', { day: 'numeric', mo
 // Oyun sürümü: yeni sürüm adBy içinde _gen (nesil) ve _ver (derleme no) gönderir; eski sürümler göndermez.
 const NEW_GEN = 9, isNew = (p) => int(p.adBy?._gen) >= NEW_GEN;
 const verText = (p) => isNew(p) ? 'Yeni sürüm' + (int(p.adBy._ver) ? ' 1.0.' + int(p.adBy._ver) : '') : 'Eski sürüm';
-const isOn = (p) => p.online !== false && Date.now() - ms(p.lastSeen) < ONLINE;
+const isOn = (p) => p.online !== false && Date.now() - ms(p.lastSeen) < (int(p.adBy?._ver) >= 55 ? ONLINE_FAST : ONLINE);   // 1.0.55+ dakikada bir sinyal gönderir, eskiler iki dakikada bir
 const ago = (t) => { const d = Date.now() - t; if (d < MIN) return 'Az önce'; if (d < 60 * MIN) return Math.floor(d / MIN) + ' dakika önce'; if (d < DAY) return Math.floor(d / 3600000) + ' saat önce'; return Math.floor(d / DAY) + ' gün önce'; };
 const seen = (e, p) => { const on = isOn(p); e.className = 'seen' + (on ? ' on' : ''); e.replaceChildren(...(on ? [el('i', null, 'dot')] : []), on ? 'Online' : ago(ms(p.lastSeen))); return e; };
 const today = () => { const o = 3 * 3600000; return Math.floor((Date.now() + o) / DAY) * DAY - o; };   // Türkiye saatiyle 00:00
