@@ -1,7 +1,7 @@
 // Prosedürel araç modelleri. Her araç 2-3 çizim çağrısıdır: boya (renkli) + detay (köşe renkli, birleştirilmiş) + ok.
 // Yerel eksen: uzunluk Z, ön = -Z, yukarı = +Y. En 1 birim (2 ince hücre).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RIMS, VIP_SKINS, glowTexture } from './models.js';
 import { drawEmblem } from './emblems.js';
@@ -61,7 +61,7 @@ function paintGeo(len) {
       const d = DIM[len]; ps.push(part(profile(L, d.h, len === 4 ? 0.26 : 0.08, len === 4 ? 0.42 : 0.6, len === 4 ? 0.13 : 0.11), 0, y0, 0, WHITE));
       if (len === 5) ps.push(part(rb(0.46, 0.08, 0.5, 0.04), 0, y0 + d.h + 0.02, L * 0.27, WHITE));  // klima
     }
-    return mergeGeometries(ps);
+    return mergeVertices(mergeGeometries(ps));
   });
 }
 
@@ -103,7 +103,7 @@ function detailGeo(len, style, rim) {
     if (style === 'tourist') { stripe(0, W * 0.8, 0x2c4a78); band(0.26, 0.05, 0xffd23f); }
     if (style === 'sport') { for (const x of [-0.11, 0.11]) { stripe(x, 0.13, WHITE); } add(bx(W * 0.9, 0.04, 0.14), 0, top + 0.13, L / 2 - 0.1, 0x20232c); for (const x of [-0.3, 0.3]) add(bx(0.04, 0.13, 0.08), x, top + 0.06, L / 2 - 0.1, 0x20232c); }
     if (style === 'luxury') { band(0.2, 0.035, CHROME); band(0.44, 0.025, CHROME); for (const x of [-0.42, 0.42]) stripe(x, 0.03, CHROME); }
-    return mergeGeometries(ps);
+    return mergeVertices(mergeGeometries(ps));
   });
 }
 
@@ -112,7 +112,7 @@ function arrowGeo(len) {
     const mk = (g, y, c) => { const s = new THREE.Shape(); const hl = len === 3 ? 0.36 : 0.44, hw = 0.235 + g, sw = 0.085 + g;
       s.moveTo(0, hl + g * 1.5); s.lineTo(hw + g * 0.4, hl - 0.27 - g * 0.6); s.lineTo(sw, hl - 0.27 - g * 0.6); s.lineTo(sw, -hl - g); s.lineTo(-sw, -hl - g); s.lineTo(-sw, hl - 0.27 - g * 0.6); s.lineTo(-hw - g * 0.4, hl - 0.27 - g * 0.6); s.closePath();
       const q = new THREE.ExtrudeGeometry(s, { depth: 0.015, bevelEnabled: true, bevelSize: 0.016, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 2 }); return part(q, 0, y, len === 3 ? 0.04 : 0, c, [-Math.PI / 2, 0, 0]); };
-    return mergeGeometries([mk(0.035, 0, 0x26304f), mk(0, 0.022, WHITE)]);
+    return mergeVertices(mergeGeometries([mk(0.035, 0, 0x26304f), mk(0, 0.022, WHITE)]));
   });
 }
 const vmat = () => cached('vmat', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.05 }));

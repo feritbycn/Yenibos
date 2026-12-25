@@ -1,4 +1,6 @@
 import { Game } from './game.js';
+import { Presence } from './presence.js';
+import { watchGrants } from './realtime.js';
 import * as __E from './engine.js';
 import * as __CFG from './config.js';
 import { solve as __solve } from './solver.js';
@@ -30,6 +32,14 @@ if (MIN_SPLASH) splashTick(); else { if (bar) bar.style.width = '100%'; setTimeo
 document.addEventListener('visibilitychange', () => { if (document.hidden) { game.notifier.reschedule(); game.sound.suspend(); } else game.sound.resume(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.phase === 'play' && !game.paused && !game.ui.hasModal) game.pause(); });
 setTimeout(() => game.updater?.check(), 3000);
+if (window.Capacitor?.isNativePlatform?.()) {
+  game.presence = new Presence(game.save, {
+    onGrant: (g) => game.applyGrant(g), chooseSave: (c) => game.ui.chooseSave(c), restore: (json, done) => game.restoreSave(json, done),
+    onAccount: () => { if (game.phase === 'menu') game.ui.renderMenu(); }, isBusy: () => game.adOpen, watch: watchGrants, version: () => game.updater.version(),
+    google: window.Capacitor.Plugins?.GoogleLogin || window.Capacitor.registerPlugin?.('GoogleLogin'),
+  });
+  game.presence.start(); if (game.phase === 'menu') game.ui.renderMenu();
+}   // yalnızca telefonda; tarayıcı/test sayılmaz
 document.addEventListener('visibilitychange', () => { if (!document.hidden && game.phase === 'menu') setTimeout(() => game.updater?.check(), 800); });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 // Android geri tuşu (Capacitor)

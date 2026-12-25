@@ -39,7 +39,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .mode-banner{top:calc(var(--sat) + 100px);background:linear-gradient(#7a4dff,#5a30e8);font-size:14px;display:flex;gap:10px;align-items:center}
 .mode-banner button{background:#fff;color:var(--ink);border-radius:10px;padding:4px 10px;font-weight:900}
 .hud-bottom{position:absolute;left:0;right:0;bottom:0;padding:0 calc(var(--sar) + 8px) calc(var(--sab) + 10px) calc(var(--sal) + 8px)}
-.power-bar{display:flex;gap:5px;justify-content:center;align-items:flex-end;background:rgba(28,42,90,.72);backdrop-filter:blur(6px);border:3px solid rgba(255,255,255,.9);border-radius:22px;padding:8px 8px 6px;box-shadow:var(--shadow)}
+.power-bar{display:flex;gap:5px;justify-content:center;align-items:flex-end;background:rgba(28,42,90,.84);border:3px solid rgba(255,255,255,.9);border-radius:22px;padding:8px 8px 6px;box-shadow:var(--shadow)}
 .pw{position:relative;flex:1;max-width:58px;min-width:40px;display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;font-size:10px;font-weight:900;text-shadow:0 1px 0 rgba(0,0,0,.4)}
 .pw .btn{width:100%;aspect-ratio:1/1;max-height:50px;border-radius:15px;border:3px solid #fff;display:grid;place-items:center;box-shadow:0 4px 0 rgba(0,0,0,.28);color:#fff}
 .pw:active .btn{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.28)}
@@ -246,7 +246,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .praise{position:fixed;left:50%;top:34%;transform:translateX(-50%);z-index:60;pointer-events:none;font:900 40px/1 inherit;color:#fff;-webkit-text-stroke:2px #e8730c;paint-order:stroke fill;text-shadow:0 4px 0 #b2480a,0 8px 14px rgba(0,0,0,.35);animation:praiseup 1.2s ease-out forwards;white-space:nowrap}
 @keyframes praiseup{0%{transform:translate(-50%,10px) scale(.4);opacity:0}18%{transform:translate(-50%,0) scale(1.15);opacity:1}30%{transform:translate(-50%,0) scale(1)}100%{transform:translate(-50%,-46px) scale(1);opacity:0}}
 /* Mod çubuğu (VIP / Çağır seçimi): alta sabit, buzlu cam kart */
-.mode-banner{top:auto;bottom:calc(var(--sab,0px) + 104px);left:50%;transform:translateX(-50%);width:min(92%,420px);max-width:none;display:flex;align-items:center;gap:12px;text-align:left;padding:10px 10px 10px 10px;border:1px solid rgba(255,255,255,.7);border-radius:22px;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#2a2350;box-shadow:0 14px 34px rgba(20,16,60,.35),0 2px 0 rgba(255,255,255,.8) inset;animation:mbup .35s cubic-bezier(.2,1.2,.4,1)}
+.mode-banner{top:auto;bottom:calc(var(--sab,0px) + 104px);left:50%;transform:translateX(-50%);width:min(92%,420px);max-width:none;display:flex;align-items:center;gap:12px;text-align:left;padding:10px 10px 10px 10px;border:1px solid rgba(255,255,255,.7);border-radius:22px;background:rgba(255,255,255,.95);color:#2a2350;box-shadow:0 14px 34px rgba(20,16,60,.35),0 2px 0 rgba(255,255,255,.8) inset;animation:mbup .35s cubic-bezier(.2,1.2,.4,1)}
 .mode-banner[hidden]{display:none}
 .mode-banner .mb-ico{flex:none;width:52px;height:52px;border-radius:16px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#8b5cff,#5a30e8);box-shadow:0 6px 14px rgba(90,48,232,.45);animation:mbpulse 1.6s ease-in-out infinite}
 .mode-banner.m-vip .mb-ico{background:linear-gradient(145deg,#ffd45a,#f09a12);color:#6a4300;box-shadow:0 6px 14px rgba(240,154,18,.5)}
@@ -273,11 +273,11 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .wheel-ptr{position:absolute;left:50%;top:-8px;width:0;height:0;margin-left:-12px;border-left:12px solid transparent;border-right:12px solid transparent;border-top:24px solid #e0303a;z-index:3;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
 
 /* ===== v8: bantlı oynanış arayüzü ===== */
-:root{--glass:rgba(24,30,66,.62)}
+:root{--glass:rgba(24,30,66,.68)}
 .hud-top{align-items:flex-start;padding-top:calc(var(--sat) + 12px)}
 .round-btn{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#ffc15a,#f08a10);border:3px solid #fff;box-shadow:0 4px 10px rgba(20,26,70,.35)}
-.coin-chip{height:36px;min-width:72px;border:0;border-radius:18px;background:var(--glass);backdrop-filter:blur(8px);box-shadow:0 4px 10px rgba(20,26,70,.25);margin-top:4px;padding:4px 12px 4px 5px}
-.lvl-pill{flex:none;width:164px;white-space:nowrap;max-width:none;background:var(--glass);backdrop-filter:blur(6px);border:0;border-radius:16px;box-shadow:0 4px 12px rgba(20,26,70,.25);padding:5px 12px 8px}
+.coin-chip{height:36px;min-width:72px;border:0;border-radius:18px;background:var(--glass);box-shadow:0 4px 10px rgba(20,26,70,.25);margin-top:4px;padding:4px 12px 4px 5px}
+.lvl-pill{flex:none;width:164px;white-space:nowrap;max-width:none;background:var(--glass);border:0;border-radius:16px;box-shadow:0 4px 12px rgba(20,26,70,.25);padding:5px 12px 8px}
 .lvl-pill b{font-size:16px;letter-spacing:0;display:inline}.lvl-pill small{display:inline;margin-left:6px;font-size:10px;letter-spacing:.6px;color:#c9d6ff}
 .hard-level .lvl-pill{background:rgba(196,24,58,.78)}.hard-level .lvl-pill small{color:#ffe27a}
 .lvl-pill .prog{height:6px;margin-top:5px;border:0;border-radius:3px;background:rgba(255,255,255,.22);box-shadow:none}.lvl-pill .prog i{border-radius:3px;background:linear-gradient(90deg,#79e7ff,#7dff9b)}
@@ -298,7 +298,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .praise{top:46%!important}
 /* alt çubuk */
 .hud-bottom{padding-bottom:calc(var(--sab) + 12px)}
-.power-bar{background:none;backdrop-filter:none;border:0;box-shadow:none;border-radius:0;padding:0 2px;gap:7px;align-items:stretch}
+.power-bar{background:none;border:0;box-shadow:none;border-radius:0;padding:0 2px;gap:7px;align-items:stretch}
 .pw{height:58px;max-width:none;min-width:0;border-radius:16px;justify-content:center;gap:0;font-size:11px;--a:#5aa9ff;--b:#2766f0;--d:#1746b8;background:linear-gradient(var(--a),var(--b));box-shadow:0 5px 0 var(--d),0 9px 14px rgba(20,26,70,.28),inset 0 2px 0 rgba(255,255,255,.4)}
 .pw:active{transform:translateY(4px);box-shadow:0 1px 0 var(--d),inset 0 2px 0 rgba(255,255,255,.4)}
 .pw.hint{--a:#ffd84d;--b:#ff9f12;--d:#c76a00}.pw.call{--a:#ff86ac;--b:#ee3a78;--d:#ac1a50}.pw.shuffle{--a:#58e6cd;--b:#0fa596;--d:#08756a}.pw.vipcall{--a:#ffe88a;--b:#eaa414;--d:#a86d00;color:#5a3500;text-shadow:none}
@@ -336,3 +336,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .vcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:10px}.vcols button{display:grid;justify-items:center;gap:3px;border:2px solid #d5dcf5;border-radius:14px;background:#fff;padding:9px 4px;color:#1b2550;font:inherit;min-height:84px}.vcols i{width:34px;height:34px;border-radius:50%;background:var(--c);box-shadow:inset 0 -5px 0 rgba(0,0,0,.14)}.vcols b{font-weight:900;font-size:16px}.vcols small{font-size:11.5px;color:#4a5580}
 .fhelp{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;width:100%}.fhelp:empty{display:none}.fhelp button{position:relative;display:grid;justify-items:center;gap:2px;padding:9px 2px 7px;border:0;border-radius:14px;color:#fff;font:inherit;background:linear-gradient(#7d6bff,#5a3be0);box-shadow:0 4px 0 #3f26ab}.fhelp b{font-size:12.5px;font-weight:900}.fhelp em{position:absolute;right:-3px;top:-6px;min-width:22px;height:22px;border-radius:11px;border:2px solid #fff;background:#ff3b56;font:900 12px/18px inherit;font-style:normal;display:grid;place-items:center;padding:0 3px;box-sizing:border-box}.fhelp em.zero{background:#23b85a}
 @media (prefers-reduced-motion:reduce){.lvl-intro,.lvl-intro b,.lvl-intro i{animation-duration:.01s!important}}
+
+.menu-mid{flex-wrap:wrap;align-content:flex-end;row-gap:14px}.menu-mid .g-login{flex:0 0 auto;margin:0 20%}
+.g-login{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 18px;background:#fff;color:#1f1f1f;border:1px solid #747775;border-radius:24px;font-weight:700;font-size:15px;white-space:nowrap}
+.modal .g-login,.g-login[data-act=gin]{width:100%;margin-bottom:9px}
+.lnk{min-height:44px;padding:0 8px;color:#2f6bff;font-weight:800}.lnk.del{width:100%;color:#c21f38;margin-bottom:6px}

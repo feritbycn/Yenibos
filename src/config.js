@@ -102,6 +102,15 @@ export const BACKEND = {
   timeoutMs: 7000,
 };
 
+/**
+ * Oyuncu sayacı (online / aktif). Firebase web ayarları gizli değildir; erişimi firebase/firestore.rules korur.
+ * webClientId: Firebase > Authentication > Google > Web client ID. Boşken Google giriş düğmesi görünmez.
+ * apiKey boşsa özellik tamamen kapalıdır. Aynı değerler docs/admin/config.js içinde de olmalıdır.
+ */
+export const PRESENCE = { apiKey: 'AIzaSyCmUa5FvdzOSmgdlTOkhtnA4Z66aLM9Fq8', projectId: 'buspuzzle-f7c84', webClientId: '575305540940-q5600mbntdl4c1asclnno85s56d9k4sk.apps.googleusercontent.com', everyMs: 120000, minGapMs: 60000 };
+/** Oyun nesli: yönetim paneli 'Yeni sürüm / Eski sürüm' ayrımını bununla yapar (eski sürümler göndermez). */
+export const GAME_GEN = 9;
+
 /** Haftalık giriş sandığı: bir haftada (Pzt-Paz) en az `need` farklı gün girersen açılır. */
 export const WEEKLY_CHEST = { need: 5, coins: 150, power: ['hint', 2] };
 

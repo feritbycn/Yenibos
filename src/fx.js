@@ -16,6 +16,8 @@ function dotTexture(kind) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+const TC = new THREE.Color(); const RING_G = new THREE.RingGeometry(0.85, 1, 48);
+
 class Particles {
   constructor(scene, kind, max) {
     this.max = max; this.n = 0; this.next = 0;
@@ -43,14 +45,15 @@ class Particles {
   }
   emit(x, y, z, vx, vy, vz, color, life, s0, s1, grav = 0, drag = 0) {
     const i = this.next; this.next = (this.next + 1) % this.max;
-    const c = new THREE.Color(color);
-    this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3); this.col.set([c.r, c.g, c.b], i * 3);
+    const c = TC.set(color), p = i * 3, P = this.pos, V = this.vel, C = this.col; this.live = true; this.fresh = true;
+    P[p] = x; P[p + 1] = y; P[p + 2] = z; V[p] = vx; V[p + 1] = vy; V[p + 2] = vz; C[p] = c.r; C[p + 1] = c.g; C[p + 2] = c.b;
     this.life[i] = life; this.maxLife[i] = life; this.s0[i] = s0; this.s1[i] = s1; this.grav[i] = grav; this.drag[i] = drag; this.alpha[i] = 1;
   }
   update(dt) {
+    this.pts.visible = !!this.live; if (!this.live) return; let any = false;      // parçacık yokken ne hesap ne GPU yüklemesi yapılır
     for (let i = 0; i < this.max; i++) {
       if (this.life[i] <= 0) { if (this.alpha[i] !== 0) { this.alpha[i] = 0; this.size[i] = 0; } continue; }
-      this.life[i] -= dt;
+      any = true; this.life[i] -= dt;
       const k = 1 - Math.max(0, this.life[i]) / this.maxLife[i];
       const p = i * 3;
       this.vel[p + 1] -= this.grav[i] * dt;
@@ -60,7 +63,7 @@ class Particles {
       this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * k;
       this.alpha[i] = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
     }
-    this.geo.attributes.position.needsUpdate = true; this.geo.attributes.pcolor.needsUpdate = true;
+    this.live = any; this.geo.attributes.position.needsUpdate = true; if (this.fresh) { this.fresh = false; this.geo.attributes.pcolor.needsUpdate = true; }
     this.geo.attributes.psize.needsUpdate = true; this.geo.attributes.palpha.needsUpdate = true;
   }
 }
@@ -90,7 +93,7 @@ export class FX {
     for (let i = 0; i < n; i++) this.stars.emit(x + (Math.random() - 0.5) * w, 0.2 + Math.random() * 0.9, z + (Math.random() - 0.5) * l, 0, 0.5, 0, color, 0.9, 0.0, 0.24, -0.2, 0);
   }
   ring(x, z, color = 0xffe28a, r0 = 0.3, r1 = 2.2, dur = 0.8) {
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(RING_G, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z); m.scale.setScalar(r0); m.renderOrder = 5;
     this.scene.add(m); this.rings.push({ m, t: 0, dur, r0, r1 });
   }
@@ -108,7 +111,7 @@ export class FX {
       const r = this.rings[i]; r.t += dt; const k = Math.min(1, r.t / r.dur);
       r.m.scale.setScalar(r.r0 + (r.r1 - r.r0) * (1 - Math.pow(1 - k, 3)));
       r.m.material.opacity = 0.9 * (1 - k);
-      if (k >= 1) { this.scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); this.rings.splice(i, 1); }
+      if (k >= 1) { this.scene.remove(r.m); r.m.material.dispose(); this.rings.splice(i, 1); }
     }
   }
 }

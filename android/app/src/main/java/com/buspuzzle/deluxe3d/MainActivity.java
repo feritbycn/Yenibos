@@ -10,6 +10,8 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(GoogleLoginPlugin.class);
+        registerPlugin(AppUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
         // Android 15+ (hedef SDK 35/36) kenardan kenara çizimi zorunlu kılar: oyun arayüzü durum/gezinme çubuğunun altında kalmasın diye boşluk bırak.
         final View content = findViewById(android.R.id.content);

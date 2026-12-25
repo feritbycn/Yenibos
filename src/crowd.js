@@ -1,6 +1,6 @@
 // Kalabalık: tek InstancedMesh ile yüzlerce koşan yolcu. Bacak/zıplama hareketi köşe gölgelendiricisindedir.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 function prep(g, shade, leg = 0) {
   g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count;
@@ -15,7 +15,7 @@ function personGeo(low) {
     ps.push(prep(new THREE.CapsuleGeometry(0.036, 0.09, 1, 4).rotateZ(s * 0.45).translate(s * 0.145, 0.27, 0), 0.8, -s * 0.8));
     ps.push(prep(new THREE.SphereGeometry(0.04, 6, 4).scale(1, 1.4, 0.6).translate(s * 0.082, 0.6, 0.205), 0.03));      // gözler
   }
-  return mergeGeometries(ps);
+  return mergeVertices(mergeGeometries(ps));      // ortak köşeler tek kez hesaplanır: aynı görüntü, çok daha az GPU işi
 }
 
 export class Crowd {

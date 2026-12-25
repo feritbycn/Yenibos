@@ -26,8 +26,8 @@ h2{font-size:16px;margin:0}.lv{margin-top:14px}.bars{display:grid;grid-template-
 .tabs{display:flex;background:var(--card);border-radius:12px;padding:3px}.tabs button{background:none;min-height:38px;padding:0 13px;color:var(--dim);font-size:14px;border-radius:9px;white-space:nowrap}.tabs button[aria-pressed=true]{background:var(--up);color:var(--ink)}
 input{background:var(--card);border:1px solid var(--line);border-radius:10px;height:44px;padding:0 14px;min-width:0}input::placeholder{color:#8793b5}#q{width:230px}
 .list{background:var(--card);border-radius:16px;overflow:hidden}
-.row{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(130px,1.1fr) 80px 100px 80px 80px minmax(130px,1fr);gap:12px;align-items:center;width:100%;padding:0 20px;min-height:54px;background:none;border-radius:0;text-align:left;font-weight:400}
-.row+.row{border-top:1px solid var(--line)}button.row:hover{background:var(--up)}button.row:focus-visible{outline-offset:-2px}.row.h{min-height:42px;color:var(--dim);font-size:13px}.tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:6px;background:#3a3210;color:var(--sun);font-size:13px;font-weight:600;vertical-align:1px}.lab{display:flex;gap:8px;margin:0 0 4px}.lab input{flex:1;background:var(--bg)}.lf{display:block;font-weight:600;margin-bottom:8px}.row b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row{display:grid;grid-template-columns:minmax(230px,2fr) minmax(120px,1fr) 70px 90px 70px 70px minmax(130px,1fr);gap:12px;align-items:center;width:100%;padding:0 20px;min-height:54px;background:none;border-radius:0;text-align:left;font-weight:400}
+.row+.row{border-top:1px solid var(--line)}button.row:hover{background:var(--up)}button.row:focus-visible{outline-offset:-2px}.row.h{min-height:42px;color:var(--dim);font-size:13px}.tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:6px;background:#3a3210;color:var(--sun);font-size:13px;font-weight:600;vertical-align:1px}.ver{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:6px;background:var(--up);color:var(--dim);font-size:12px;font-weight:600;vertical-align:1px}.ver.new{background:#123a2c;color:var(--live)}#onv{display:block;color:var(--dim);font-weight:400;font-size:13px;margin-top:6px}.vt b{font-weight:600;margin-left:5px;font-variant-numeric:tabular-nums}.lab{display:flex;gap:8px;margin:0 0 4px}.lab input{flex:1;background:var(--bg)}.lf{display:block;font-weight:600;margin-bottom:8px}.row b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seen{display:flex;align-items:center;gap:8px;color:var(--dim)}.seen.on{color:var(--live);font-weight:600}.date{color:var(--dim);font-size:14px}
 .empty{padding:36px 20px;text-align:center;color:var(--dim)}#more,#amore{display:block;margin:14px auto 0}
 dialog{border:0;padding:0;background:var(--card);color:var(--ink);margin:0 0 0 auto;height:100dvh;max-height:none;width:min(430px,100vw);max-width:none;overflow-y:auto}dialog::backdrop{background:#05080fb0}
@@ -51,12 +51,13 @@ header>div{flex-wrap:wrap;padding:10px 14px}nav{order:3;width:100%}nav button{fl
 <p id="msg" role="status">Yükleniyor…</p>
 <div id="panel" hidden>
 <div class="top">
-<section class="card online"><strong id="on">–</strong><span><i class="dot"></i>şu an online</span></section>
+<section class="card online"><strong id="on">–</strong><span><i class="dot"></i>şu an online</span><small id="onv"></small></section>
 <section class="card facts">
 <div><strong id="h1">–</strong><span>Son 1 saatte aktif</span></div><div><strong id="d1">–</strong><span>Bugün aktif</span></div><div><strong id="nw">–</strong><span>Bugün yeni</span></div>
 <div><strong id="d7">–</strong><span>Son 7 gün aktif</span></div><div><strong id="d30">–</strong><span>Son 30 gün aktif</span></div><div><strong id="all">–</strong><span>Toplam oyuncu</span></div><div><strong id="ads">–</strong><span>İzlenen ödüllü reklam</span></div><div><strong id="adp">–</strong><span>Oyuncu başına reklam</span></div></section></div>
 <section class="card lv"><h2>Oyuncular kaçıncı seviyede</h2><div class="bars" id="bars"></div></section>
 <div class="bar"><h2>Oyuncular</h2><input id="q" type="search" placeholder="Ad, takma ad, numara" aria-label="Oyuncu ara" maxlength="20">
+<div class="tabs vt" id="vt" role="group" aria-label="Oyun sürümü"><button data-f="all" aria-pressed="true">Tümü<b></b></button><button data-f="new" aria-pressed="false">Yeni sürüm<b></b></button><button data-f="old" aria-pressed="false">Eski sürüm<b></b></button></div>
 <div class="tabs" id="tabs"><button data-s="lastSeen" aria-pressed="true">Son aktif</button><button data-s="level" aria-pressed="false">Seviye</button><button data-s="coins" aria-pressed="false">Jeton</button><button data-s="created" aria-pressed="false">En yeni</button></div></div>
 <div class="list"><div class="row h"><span>Oyuncu</span><span>Son aktif</span><span class="num">Seviye</span><span class="num">Jeton</span><span class="num">Yıldız</span><span class="num">Reklam</span><span>İlk giriş</span></div><div id="rows"></div></div>
 <button id="more" hidden>Daha fazla göster</button>
@@ -78,13 +79,16 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const say = (t, err) => { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; };
 const int = (v) => Math.trunc(Number(v)) || 0, num = (n) => int(n).toLocaleString('tr-TR'), ms = (t) => t?.toMillis?.() || 0;
 const when = (t) => t ? new Date(t).toLocaleString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }) : '–';
+// Oyun sürümü: yeni sürüm adBy içinde _gen (nesil) ve _ver (derleme no) gönderir; eski sürümler göndermez.
+const NEW_GEN = 9, isNew = (p) => int(p.adBy?._gen) >= NEW_GEN;
+const verText = (p) => isNew(p) ? 'Yeni sürüm' + (int(p.adBy._ver) ? ' 1.0.' + int(p.adBy._ver) : '') : 'Eski sürüm';
 const isOn = (p) => p.online !== false && Date.now() - ms(p.lastSeen) < ONLINE;
 const ago = (t) => { const d = Date.now() - t; if (d < MIN) return 'Az önce'; if (d < 60 * MIN) return Math.floor(d / MIN) + ' dakika önce'; if (d < DAY) return Math.floor(d / 3600000) + ' saat önce'; return Math.floor(d / DAY) + ' gün önce'; };
 const seen = (e, p) => { const on = isOn(p); e.className = 'seen' + (on ? ' on' : ''); e.replaceChildren(...(on ? [el('i', null, 'dot')] : []), on ? 'Online' : ago(ms(p.lastSeen))); return e; };
 const today = () => { const o = 3 * 3600000; return Math.floor((Date.now() + o) / DAY) * DAY - o; };   // Türkiye saatiyle 00:00
 const POW = { call: 'Otobüs Çağır', vip: 'VIP Hakkı', shuffle: 'Karıştır', hint: 'İpucu', extraSlot: 'Ek Park Yeri' };
 const PW = { ...POW, undo: 'Geri Al', recall: 'Geri Çağır', convert: 'Değiştir' };
-const ADP = { 'revive-undo': 'Kaybedince geri alma', 'call-pick': 'Otobüs çağırma', convert: 'Otobüsü değiştirme', 'color-shuffle': '+1 Karıştır', wheel: 'Çark çevirme hakkı', 'offer-power': '+1 VIP Hakkı', 'extra-slot': 'Ek park yeri' };
+const ADP = { 'revive-undo': 'Kaybedince geri alma', 'call-pick': 'Otobüs çağırma', convert: 'Otobüsü değiştirme', 'color-shuffle': '+1 Karıştır', wheel: 'Çark çevirme hakkı', 'offer-power': '+1 VIP Hakkı', 'extra-slot': 'Ek park yeri', 'undo-move': '+1 Geri Al', 'revive-clear': 'Kaybedince devam etme' };
 const gain = (p, v) => p.startsWith('power-') ? '+1 ' + (PW[p.slice(6)] || p.slice(6)) : p === 'double-reward' ? `2 kat ödül${v ? `: +${num(v)} jeton` : ''}` : p.startsWith('supply-') ? `Günlük ikmal${v ? `: +${num(v)} jeton` : ''}` : ADP[p] || p;
 /** Etkinlik satırı: [başlık, ayrıntı, reklam mı] */
 function describe(e) {
@@ -103,13 +107,15 @@ function describe(e) {
 }
 const BANDS = [[1, 5], [6, 10], [11, 25], [26, 50], [51, 100], [101, 1e6]];
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app), col = collection(db, 'players');
-let timer = null, unList = null, unLive = null, unPend = null, statT = null, statAt = 0, sort = 'lastSeen', max = 50, cur = null;
+let timer = null, unList = null, unLive = null, unPend = null, statT = null, statAt = 0, sort = 'lastSeen', max = 50, cur = null, vf = 'all';
+// Sürüm süzgeci tarayıcıda uygulanır; bu yüzden süzerken daha çok kayıt istenir.
+const lim = () => vf === 'all' ? max : Math.max(500, max * 10), pass = (p) => vf === 'all' || isNew(p) === (vf === 'new');
 
 const count = async (...c) => (await getCountFromServer(query(col, ...c))).data().count;
 const since = (f, t) => where(f, '>=', Timestamp.fromMillis(t));
 function listQuery() {
   let q = $('q').value.trim(); if (/^\d+$/.test(q)) q = 'Oyuncu' + q;
-  return q ? query(col, where('name', '>=', q), where('name', '<=', q + '\uf8ff'), orderBy('name'), limit(max)) : query(col, orderBy(sort, 'desc'), limit(max));
+  return q ? query(col, where('name', '>=', q), where('name', '<=', q + '\uf8ff'), orderBy('name'), limit(lim())) : query(col, orderBy(sort, 'desc'), limit(lim()));
 }
 const fail = (e) => {
   if (e.code === 'permission-denied') { stop(); $('panel').hidden = $('adview').hidden = $('nav').hidden = true; say('Bu hesabın yetkisi yok: ' + auth.currentUser?.email, true); }
@@ -120,7 +126,7 @@ const rowsById = new Map();
 // Yöneticinin verdiği takma adlar: labels/{oyuncu}. Oyuncunun kendi adından ayrı tutulur.
 const labels = new Map(); let unLab = null, labErr = false;
 const low = (s) => String(s).toLocaleLowerCase('tr');
-function nameInto(e, p) { const t = labels.get(p.id); e.replaceChildren(p.name, ...(t ? [el('span', t, 'tag')] : [])); e.title = t ? `${p.name} (${t})` : p.name; return e; }
+function nameInto(e, p) { const t = labels.get(p.id); e.replaceChildren(p.name, ...(t ? [el('span', t, 'tag')] : []), el('span', verText(p), 'ver' + (isNew(p) ? ' new' : ''))); e.title = (t ? `${p.name} (${t})` : p.name) + ' · ' + verText(p); return e; }
 function watchLabels() {
   unLab?.(); labErr = false;
   unLab = onSnapshot(collection(db, 'labels'), (s) => {
@@ -148,21 +154,21 @@ function watchList() {
   unList = () => subs.forEach((f) => f());
   const draw = () => {
     if (!byName || !byLabel) return;
-    const ps = [...new Map([...byLabel, ...byName].map((s) => [s.id, { id: s.id, ...s.data() }])).values()].filter((p) => p.lastSeen), box = $('rows'), keep = new Set(ps.map((p) => p.id));
+    const ps = [...new Map([...byLabel, ...byName].map((s) => [s.id, { id: s.id, ...s.data() }])).values()].filter((p) => p.lastSeen && pass(p)).slice(0, vf === 'all' ? undefined : max), box = $('rows'), keep = new Set(ps.map((p) => p.id));
     for (const id of rowsById.keys()) if (!keep.has(id)) rowsById.delete(id);
     const els = ps.map(rowFor);
-    if (!els.length) box.replaceChildren(el('div', $('q').value.trim() ? 'Bu adla oyuncu bulunamadı. Büyük/küçük harfe dikkat et.' : 'Henüz oyuncu yok. Yeni sürümü açan ilk kişi burada görünecek.', 'empty'));
+    if (!els.length) box.replaceChildren(el('div', vf !== 'all' ? (vf === 'new' ? 'Yeni sürümde oyuncu yok.' : 'Eski sürümde oyuncu yok.') : $('q').value.trim() ? 'Bu adla oyuncu bulunamadı. Büyük/küçük harfe dikkat et.' : 'Henüz oyuncu yok. Yeni sürümü açan ilk kişi burada görünecek.', 'empty'));
     else if (els.length !== box.children.length || els.some((e, i) => box.children[i] !== e)) { const f = document.activeElement; box.replaceChildren(...els); if (els.includes(f)) f.focus(); }
-    $('more').hidden = byName.length < max; $('panel').hidden = view !== 'main'; $('nav').hidden = false; say('');
+    $('more').hidden = vf === 'all' ? byName.length < max : els.length < max && byName.length < lim(); $('panel').hidden = view !== 'main'; $('nav').hidden = false; say('');
     const c = cur && ps.find((p) => p.id === cur.id); if (c) live1(c);
   };
 }
 // ------------------------------------------------ canlı sayılar
 const live = new Map();
 function tick() {
-  const now = Date.now(); let on = 0, h1 = 0;
-  for (const [id, p] of live) { if (now - ms(p.lastSeen) > 60 * MIN) { live.delete(id); continue; } h1++; if (isOn(p)) on++; }
-  $('on').textContent = num(on); $('h1').textContent = num(h1); rowsById.forEach(paint); adRows.forEach(paint); if (cur) seen($('ds'), cur);
+  const now = Date.now(); let on = 0, h1 = 0, onNew = 0;
+  for (const [id, p] of live) { if (now - ms(p.lastSeen) > 60 * MIN) { live.delete(id); continue; } h1++; if (isOn(p)) { on++; if (isNew(p)) onNew++; } }
+  $('on').textContent = num(on); $('onv').textContent = on ? `${num(onNew)} yeni sürüm, ${num(on - onNew)} eski sürüm` : ''; $('h1').textContent = num(h1); rowsById.forEach(paint); adRows.forEach(paint); if (cur) seen($('ds'), cur);
   if (now - statAt > 5 * MIN) wantStats();
 }
 function watchLive() {
@@ -180,11 +186,13 @@ function start() { stop(); if (!auth.currentUser) return; watchLabels(); watchLi
 async function loadStats() {
   const now = Date.now(), t0 = today();
   const keys = ['d1', 'nw', 'd7', 'd30', 'all'];
-  const [a, b, s] = await Promise.all([
+  const [a, b, s, nn] = await Promise.all([
     Promise.all([count(since('lastSeen', t0)), count(since('created', t0)), count(since('lastSeen', now - 7 * DAY)), count(since('lastSeen', now - 30 * DAY)), count()]),
     Promise.all(BANDS.map(([lo, hi]) => count(where('level', '>=', lo), where('level', '<=', hi)))),
     getAggregateFromServer(col, { n: sum('ads') }),
+    count(where(new FieldPath('adBy', '_gen'), '>=', NEW_GEN)),
   ]);
+  const vn = $('vt').querySelectorAll('b'); [a[4], nn, Math.max(0, a[4] - nn)].forEach((n, i) => { vn[i].textContent = num(n); });
   const ads = int(s.data().n); $('ads').textContent = num(ads); $('adp').textContent = a[4] ? (ads / a[4]).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) : '0';
   keys.forEach((k, i) => { $(k).textContent = num(a[i]); });
   const top = Math.max(1, ...b);
@@ -194,7 +202,7 @@ async function loadStats() {
 let view = 'main', unAds = null, amax = 50, adT = null; const adRows = [];
 const got = (p) => Object.entries(p.adBy || {}).filter(([k, v]) => k.startsWith('got-') && int(v) > 0).map(([k, v]) => [k.slice(4), int(v)]);
 /** Ödül adına göre izlenme: [[ad, adet], ...] çoktan aza. */
-function byReward(p) { const m = new Map(); for (const [k, v] of Object.entries(p.adBy || {})) { if (k.startsWith('got-') || int(v) <= 0) continue; const l = gain(k, 0); m.set(l, (m.get(l) || 0) + int(v)); } return [...m].sort((a, b) => b[1] - a[1]); }
+function byReward(p) { const m = new Map(); for (const [k, v] of Object.entries(p.adBy || {})) { if (k.startsWith('got-') || k[0] === '_' || int(v) <= 0) continue; const l = gain(k, 0); m.set(l, (m.get(l) || 0) + int(v)); } return [...m].sort((a, b) => b[1] - a[1]); }
 const rights = (p) => got(p).filter(([k]) => k !== 'coins').sort((a, b) => b[1] - a[1]).map(([k, v]) => num(v) + ' ' + (PW[k] || k)).join(', ');
 const adCoins = (p) => p.adBy?.['got-coins'];
 function watchAds() {
@@ -233,13 +241,13 @@ function head() {
   $('adsum').textContent = cur.ads == null ? 'Bu bilgi, oyuncu yeni sürümü yükleyince görünür.' : `Toplam ${num(cur.ads)} ödüllü reklam izlemiş` + (td ? `, ${log.length >= 30 && int(log[0].t) >= t0 ? 'en az ' : ''}${td} tanesi bugün.` : '.') + (got(cur).length ? ` Kazandığı: ${[int(adCoins(cur)) ? num(adCoins(cur)) + ' jeton' : '', rights(cur)].filter(Boolean).join(', ')}.` : '');
   $('lognote').textContent = log.length ? '' : 'Henüz hareket yok.'; $('lognote').hidden = !!log.length;
   const by = new Map(); let known = 0;
-  for (const [k, v] of Object.entries(cur.adBy || {})) { if (k.startsWith('got-')) continue; const n = int(v), l = gain(k, 0); if (n > 0) { by.set(l, (by.get(l) || 0) + n); known += n; } }
+  for (const [k, v] of Object.entries(cur.adBy || {})) { if (k.startsWith('got-') || k[0] === '_') continue; const n = int(v), l = gain(k, 0); if (n > 0) { by.set(l, (by.get(l) || 0) + n); known += n; } }
   if (cur.adBy && int(cur.ads) > known) by.set('Daha önce izlenen (ödülü kaydedilmemiş)', int(cur.ads) - known);
   const top = Math.max(1, ...by.values());
   $('adby').replaceChildren(...[...by].sort((a, b) => b[1] - a[1]).map(([l, n]) => { const r = el('div', null, 'ab'), w = el('div'), f = el('i'); f.style.width = n / top * 100 + '%'; w.append(f); r.append(el('span', l), el('b', num(n) + ' kez'), w); return r; }));
   $('log').replaceChildren(...log.slice().reverse().map((e) => { const [a, b, ad] = describe(e), r = el('div', null, 'ev' + (ad ? ' a' : '')), t = el('time', ago(int(e.t))); t.title = when(int(e.t)); r.append(el('b', a), t, el('small', b)); return r; }));
   const old = !cur.powerups; $('dnote').className = 'note' + (old ? ' warn' : '');
-  $('dnote').textContent = old ? 'Bu oyuncu eski sürümü kullanıyor. Değişiklik, oyunu güncelleyince ulaşır.' : `Son aktif: ${when(ms(cur.lastSeen))}. İlk giriş: ${when(ms(cur.created))}. ${cur.google ? 'Google ile giriş yapmış.' : 'Misafir oyuncu.'}`;
+  $('dnote').textContent = old ? 'Bu oyuncu çok eski bir sürüm kullanıyor. Değişiklik, oyunu güncelleyince ulaşır.' : `${verText(cur)}. Son aktif: ${when(ms(cur.lastSeen))}. İlk giriş: ${when(ms(cur.created))}. ${cur.google ? 'Google ile giriş yapmış.' : 'Misafir oyuncu.'}`;
 }
 /** Açık oyuncunun yeni verisi geldi: değiştirilmekte olan alanlara dokunma. */
 function live1(p) {
@@ -294,6 +302,7 @@ $('dx').onclick = () => $('dlg').close(); $('dlg').onclose = () => { cur = null;
 
 // ------------------------------------------------ olaylar
 $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; sort = b.dataset.s; max = 50; $('q').value = ''; [...$('tabs').children].forEach((x) => x.setAttribute('aria-pressed', x === b)); watchList(); };
+$('vt').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; vf = b.dataset.f; max = 50; [...$('vt').children].forEach((x) => x.setAttribute('aria-pressed', x === b)); watchList(); };
 let qt; $('q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { max = 50; watchList(); }, 400); };
 $('more').onclick = () => { max += 50; watchList(); };
 onAuthStateChanged(auth, (u) => {

@@ -57,6 +57,9 @@ class Track {
 }
 function polyLen(poly) { const L = [0]; for (let i = 1; i < poly.length; i++) L.push(L[i - 1] + poly[i].distanceTo(poly[i - 1])); return L; }
 function samplePath(poly, L, s) { s = clamp(s, 0, L[L.length - 1]); let i = 1; while (i < L.length - 1 && L[i] < s) i++; const t = (s - L[i - 1]) / Math.max(1e-6, L[i] - L[i - 1]); const a = poly[i - 1], b = poly[i]; return { x: a.x + (b.x - a.x) * t, z: a.y + (b.y - a.y) * t, dx: b.x - a.x, dz: b.y - a.y }; }
+/** Düz zeminler için hafif malzeme: ortam ışığı sabit olduğundan emissive ile verilir. Görünüm aynı, piksel başına maliyet çok daha düşük. */
+const FLAT_ENV = [0.735, 0.73, 0.705];
+function flatMat({ color = 0xffffff, map = null }) { const m = new THREE.MeshLambertMaterial({ color, map, emissive: color }); m.emissive.r *= FLAT_ENV[0]; m.emissive.g *= FLAT_ENV[1]; m.emissive.b *= FLAT_ENV[2]; if (map) m.emissiveMap = map; return m; }
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
 export class GameScene {
@@ -70,7 +73,7 @@ export class GameScene {
     this.phase = 0; this.fed = { L: 0, R: 0 }; this.offX = new Float32Array(E.RING_MAX); this.offZ = new Float32Array(E.RING_MAX); this.wave = 0;
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: this.quality !== 'low', powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserve });
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.NoToneMapping;
-    r.shadowMap.enabled = this.quality !== 'low'; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.enabled = this.quality !== 'low'; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true;
     container.appendChild(r.domElement); r.domElement.style.touchAction = 'none';
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(C_GROUND);
     this.camera = new THREE.PerspectiveCamera(17, 1, 5, 200); this.camBase = new THREE.Vector3();
@@ -83,7 +86,7 @@ export class GameScene {
     this.vipLocked = true; this.padInfo = { level: 6, count: 0 }; this.refreshPad(); this.raycaster = new THREE.Raycaster(); this.bindInput();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(container); this.resize();
   }
-  setQuality(q) { this.quality = q; this.renderer.shadowMap.enabled = q !== 'low'; this.dirLight.castShadow = q !== 'low'; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); this.resize(); }
+  setQuality(q) { this.quality = q; this.renderer.shadowMap.enabled = q !== 'low'; this.dirLight.castShadow = q !== 'low'; this.shadowSig = NaN; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); this.resize(); }
   setCosmetics(c) { Object.assign(this.cos, c); this.hexOf = hexFor(this.cos.palette); this.rgb = []; const k = new THREE.Color(); for (let i = 0; i < 9; i++) { k.setHex(this.hexOf(i)); this.rgb.push([k.r, k.g, k.b]); } }
   setSpeed(v) { this.speed = v; }
 
@@ -126,20 +129,20 @@ export class GameScene {
   }
   buildStatic() {
     const s = this.scene;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x8f9cca, roughness: 0.95 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; s.add(ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), flatMat({ color: 0x8f9cca })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; s.add(ground);
     // üst bölge (durak) biraz koyu: üstten geçişli
     const upper = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(8, 256, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, 'rgba(58,66,120,.75)'); q.addColorStop(1, 'rgba(84,96,150,.32)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }) })); upper.rotation.x = -Math.PI / 2; upper.position.set(0, 0.005, -14.55); s.add(upper);
     // park şeridi
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(40, 3.2), new THREE.MeshStandardMaterial({ color: C_STRIP, roughness: 0.9 })); strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.012, SLOT_Z); strip.receiveShadow = true; s.add(strip);
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(40, 3.2), flatMat({ color: C_STRIP })); strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.012, SLOT_Z); strip.receiveShadow = true; s.add(strip);
     const curbM = new THREE.MeshStandardMaterial({ color: C_RAIL, roughness: 0.45, emissive: 0x8fa0ff, emissiveIntensity: 0.12 });
     const led = new THREE.MeshBasicMaterial({ color: 0x79e7ff }); this.led = led;
     for (const [z, o] of [[SLOT_Z - 1.67, 1], [SLOT_Z + 1.67, -1]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(40, 0.12, 0.16), curbM); c.position.set(0, 0.06, z); c.receiveShadow = true; s.add(c); const l = new THREE.Mesh(new THREE.BoxGeometry(40, 0.03, 0.035), led); l.position.set(0, 0.1, z + o * 0.1); s.add(l); }
     // bant zemini (akan oklar) ve kuyruklar
     const chev = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#4a5480'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(150,170,235,.38)'; g.lineWidth = 13; g.lineJoin = 'round'; g.beginPath(); g.moveTo(40, 92); g.lineTo(w / 2, 34); g.lineTo(w - 40, 92); g.stroke(); });
     chev.wrapS = chev.wrapT = THREE.RepeatWrapping; this.chev = chev;
-    const feedM = new THREE.MeshStandardMaterial({ color: C_BELT, roughness: 0.9 });
+    const feedM = flatMat({ color: C_BELT });
     this.ribbon(this.feed.L, HALF_BAND, 0.018, feedM); this.ribbon(this.feed.R, HALF_BAND, 0.018, feedM);
-    this.ribbon(this.ring, HALF_BAND, 0.024, new THREE.MeshStandardMaterial({ map: chev, roughness: 0.85 }), 0.9);
+    this.ribbon(this.ring, HALF_BAND, 0.024, flatMat({ map: chev }), 0.9);
     // kapı: aydınlık çıkış yolu
     const gate = new THREE.Mesh(new THREE.PlaneGeometry(GATE * 2, 1.1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(128, 64, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, 'rgba(125,243,255,.0)'); q.addColorStop(1, 'rgba(125,243,255,.75)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }) })); gate.rotation.x = -Math.PI / 2; gate.position.set(0, 0.03, RING_B + HALF_BAND + 0.1); s.add(gate); this.gateMesh = gate;
     // korkuluklar
@@ -193,7 +196,7 @@ export class GameScene {
 
   // ------------------------------------------------------------------ kamera
   resize() {
-    const w = this.container.clientWidth || 360, h = this.container.clientHeight || 640; const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' ? 1.5 : 1);
+    const w = this.vw = this.container.clientWidth || 360, h = this.vh = this.container.clientHeight || 640; const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' ? 1.5 : 1);
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.renderer.domElement.style.width = w + 'px'; this.renderer.domElement.style.height = h + 'px';
     this.camera.aspect = w / h; this.fitCamera(); this.fx?.setScale(h * dpr * 1.6);
   }
@@ -213,7 +216,9 @@ export class GameScene {
 
   // ------------------------------------------------------------------ aşama
   loadStage(state, temp = []) {
-    for (const g of [this.boardGroup, this.busGroup]) g.clear(); this.vis.clear(); this.tweens.length = 0; this.flyers.length = 0; this.party.length = 0; this.clearGlows();
+    this.warmUp();
+    for (const v of this.vis.values()) v.g.userData.mat.dispose(); for (const o of this.boardGroup.children) if (o.isMesh) { o.material.map?.dispose(); o.material.dispose(); o.geometry.dispose(); }
+    for (const g of [this.boardGroup, this.busGroup]) g.clear(); this.vis.clear(); this.shadowSig = NaN; this.tweens.length = 0; this.flyers.length = 0; this.party.length = 0; this.clearGlows();
     for (const m of [this.badges, this.emotes]) { m.forEach((e) => (e.el || e).remove()); m.clear(); }
     this.state = state; this.setCapacity(E.capOf(state), state.lanes); this.tunnels = []; this.combo = 0; this.offX.fill(0); this.offZ.fill(0); this.fed = { L: state.li, R: state.ri }; this.refreshPad();
     this.K = clamp(Math.min(10.9 / (state.w * CELL), 11.2 / (state.h * CELL)), 0.9, 1.65); const K = this.K;
@@ -226,6 +231,17 @@ export class GameScene {
     }
     for (const b of state.buses) if (b.st === 'board' || b.st === 'parked') this.makeVis(b);
     this.refreshTunnels(); this.refreshSlots(state, temp); this.fitCamera(); this.idleFired = false; this.settleT = 0;
+  }
+  /** Efekt/VIP gölgelendiricilerini baştan derler: ilk kanat, taç ya da halkada takılma olmaz. */
+  warmUp() {
+    if (this._warm || this.noRender) return; const w = this._warm = new THREE.Group(); const v = buildVehicle({ len: 4, hex: 0xffffff, style: this.cos.style, rim: this.cos.rim, emblem: this.cos.emblem }); addVip(v, this.cos.vipSkin); w.add(v, this.makeWings(), this.makeWings(0xffe39a), buildTunnel());
+    w.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+    this.scene.add(w); try { this.renderer.compile(this.scene, this.camera); } catch { /* yok say */ } this.scene.remove(w);
+  }
+  /** Gölge haritası yalnızca bir araç gerçekten kıpırdadığında yeniden çizilir. */
+  shadowTick() {
+    let h = this.vis.size; for (const v of this.vis.values()) { const g = v.g, r = g.userData.rig; h = (h * 1.0000371 + g.position.x * 3.1 + g.position.y * 7.7 + g.position.z * 5.3 + g.rotation.y * 11.9 + g.rotation.z * 13.3 + g.scale.y * 17.1 + r.scale.y * 19.7 + r.rotation.z * 23.3 + r.position.x * 29.9 + (g.visible ? 1.7 : 0)) % 1e6; }
+    if (h !== this.shadowSig) { this.shadowSig = h; this.renderer.shadowMap.needsUpdate = true; }
   }
   refreshTunnels() { for (const q of this.tunnels) { const n = q.g.queue.length; if (q.n !== n) { if (q.n >= 0) { const e = q.el.firstChild; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); } q.n = n; q.el.firstChild.textContent = n; q.el.hidden = n === 0; q.t.userData.rimM.color.setHex(n ? this.hexOf(this.state.buses[q.g.queue[0]].color) : 0xc9d0ee); q.t.userData.rimM.emissive.copy(q.t.userData.rimM.color); } } }
   center(b) { const r = E.rectOf(b), c = CELL * this.K; return { x: (r.x + r.w / 2 - this.state.w / 2) * c, z: BOARD_Z0 + (r.y + r.h / 2) * c }; }
@@ -357,7 +373,7 @@ export class GameScene {
   boarded(f) {
     const v = this.vis.get(f.id); if (!v) return; const b = this.state.buses[f.id]; v.count++; v.waitT = 0; v.squash = Math.max(v.squash, 0.55); v.streak = (v.streak || 0) + 1; const hex = this.hexOf(f.color); const x = v.g.position.x, z = v.g.position.z;
     if (v.count % 3 === 0) this.fx.stars.emit(x + f.jx, roofY(v.len) + 0.3, z + f.jz, (Math.random() - 0.5) * 2, 2.2, (Math.random() - 0.5) * 2, Math.random() < 0.5 ? hex : 0xffffff, 0.5, 0.26, 0.02, 4, 0.5);
-    this.sfx('board', v.count / b.seats); const el = this.badges.get(v.id); if (el && v.count % 2 === 0) { const q = el.firstChild; q.classList.remove('tick'); void q.offsetWidth; q.classList.add('tick'); }
+    this.sfx('board', v.count / b.seats); const el = this.badges.get(v.id); if (el && v.count % 2 === 0) { const q = el.firstChild; q.animate?.([{ scale: 1 }, { scale: 1.22, offset: 0.4 }, { scale: 1 }], 160); }
     if (v.count === b.seats >> 1) this.emote(v.id, ['🤩', '😍', '😆'][(Math.random() * 3) | 0], 1.1);
     this.onBoarded?.(f.color, b);
   }
@@ -441,7 +457,7 @@ export class GameScene {
     if (this.padEl && !this.padEl.hidden) put(this.padEl, this.project(ISLAND.x, 0.1, ISLAND.z));
     for (const q of this.tunnels || []) if (q.n > 0) put(q.el, this.project(q.t.position.x, 1.12 * this.K, q.t.position.z));
   }
-  project(x, y, z) { const v = (this._pv ||= new THREE.Vector3()).set(x, y, z).project(this.camera); return { x: (v.x * 0.5 + 0.5) * this.container.clientWidth, y: (-v.y * 0.5 + 0.5) * this.container.clientHeight }; }
+  project(x, y, z) { const v = (this._pv ||= new THREE.Vector3()).set(x, y, z).project(this.camera); return { x: (v.x * 0.5 + 0.5) * this.vw, y: (-v.y * 0.5 + 0.5) * this.vh }; }
   busScreenPos(id) { const v = this.vis.get(id); return v ? this.project(v.g.position.x, 0.6, v.g.position.z) : null; }
   slotScreenPos(i) { return this.project(slotX(i), 0.1, SLOT_Z); }
   queueScreenPos() { return this.project(0, 0.5, RING_B); }
@@ -475,7 +491,7 @@ export class GameScene {
     // kamera sarsıntısı (travma²) — her zaman taban konuma döner
     if (this.trauma > 0) { this.trauma = Math.max(0, this.trauma - dt0 * 1.8); const k = this.trauma * this.trauma * 0.35, t = this.time * 38; this.camera.position.set(this.camBase.x + Math.sin(t * 1.7) * k, this.camBase.y, this.camBase.z + Math.sin(t * 2.3) * k); }
     const glow = 0.75 + 0.25 * Math.sin(this.time * 2.4); this.led.color.setRGB(0.32 * glow, 0.82 * glow, 1 * glow); this.gateMesh.material.opacity = 0.55 + 0.45 * Math.sin(this.time * 4); const pg = this.vipLocked ? 0.08 : 0.45 + 0.3 * Math.sin(this.time * 3); this.padRing.material.emissiveIntensity = pg; this.padGlow.material.opacity = 0.3 + pg * 0.45; this.padDash.rotation.y = this.vipLocked ? 0 : this.time * 0.5; const pb = this.state && this.state.vipSlot !== null; if (this.padEl && this.padEl.hidden !== !!pb) this.padEl.hidden = !!pb;
-    this.fx.update(dt0); if (this.state) this.updateLabels(); if (!this.noRender) this.renderer.render(this.scene, this.camera);
+    this.fx.update(dt0); if (this.state) this.updateLabels(); if (!this.noRender) { this.shadowTick(); this.renderer.render(this.scene, this.camera); }
   }
   dispose() { this.ro.disconnect(); this.renderer.dispose(); this.renderer.domElement.remove(); this.labelLayer.remove(); }
 }
