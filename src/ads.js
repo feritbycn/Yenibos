@@ -5,6 +5,17 @@
 import { ADS } from './config.js';
 
 let tokenSeq = 0;
+const FRESH_MS = 50 * 60000;      // AdMob'da yüklenen reklam 1 saat sonra geçersiz olur; ondan önce yenisi yüklenir
+/** AdMob hata metni → panelde gösterilen neden kodu. 1 reklam yok, 2 internet, 3 birim/hesap ayarı, 4 çok sık istek, 5 gösterilemedi, 9 diğer */
+export function adErrCode(msg) {
+  const m = String(msg || '').toLowerCase();
+  if (m.includes('gösterilemedi')) return 5;
+  if (/no fill|no ad config|lack of ad inventory/.test(m)) return 1;
+  if (/too many recently failed|frequency|limit/.test(m)) return 4;
+  if (/network|unable to resolve host|timeout|timed out|connect|offline/.test(m)) return 2;
+  if (/doesn't match|ad unit|publisher data|account not approved|not approved|app id|invalid request/.test(m)) return 3;
+  return 9;
+}
 export class AdService {
   constructor(ui) {
     this.ui = ui; this.consumed = new Set(); this.inited = false; this.shown = 0; this.testUnits = false;
@@ -31,12 +42,14 @@ export class AdService {
     const AdMob = window.Capacitor?.Plugins?.AdMob; if (!AdMob) return Promise.resolve(false);
     this._ready = this._ready || {};
     const p = (k === 'r' ? AdMob.prepareRewardVideoAd({ adId: this._units().r }) : AdMob.prepareInterstitial({ adId: this._units().i })).then(() => { this.lastError = ''; return true; }).catch((e) => { this.lastError = String(e?.code ?? '') + ' ' + String(e?.message ?? e ?? '').slice(0, 80); return false; });
-    this._ready[k] = p; return p;
+    this._ready[k] = p; this._readyAt = { ...this._readyAt, [k]: Date.now() }; return p;
   }
   /** Önceden yüklenmiş reklam varsa onu bekler, yoksa/başarısızsa bir kez yükler. */
   async _need(k) {
-    const cur = this._ready && this._ready[k]; if (cur && (await cur)) { this._ready[k] = null; return; }
-    const ok = await this._pre(k); this._ready[k] = null; if (!ok) throw new Error('yükleme: ' + (this.lastError || 'bilinmiyor'));
+    const cur = this._ready && this._ready[k]; if (cur && Date.now() - this._readyAt[k] < FRESH_MS && (await cur)) { this._ready[k] = null; return; }
+    let ok = await this._pre(k);
+    if (!ok && adErrCode(this.lastError) === 2) { await new Promise((r) => setTimeout(r, 1500)); ok = await this._pre(k); }      // kısa bağlantı kopması: bir kez daha dene
+    this._ready[k] = null; if (!ok) throw new Error('yükleme: ' + (this.lastError || 'bilinmiyor'));
   }
   _units() { return this.testUnits ? { r: ADS.admob.testRewardedUnitAndroid, i: ADS.admob.testInterstitialUnitAndroid } : { r: ADS.admob.rewardedUnitAndroid, i: ADS.admob.interstitialUnitAndroid }; }
   get mode() { return ADS.mode; }
@@ -47,6 +60,11 @@ export class AdService {
   }
   /** @returns {Promise<{ok:boolean, token?:string, reason?:string}>} */
   async showRewarded(placement) {
+    let r = await this._rewardedOnce(placement);
+    if (!r.ok && r.notShown) r = await this._rewardedOnce(placement);      // hazır reklam ekrana hiç gelmediyse yenisiyle bir kez daha dene
+    return r.reason === 'error' ? { ...r, code: adErrCode(r.error) } : r;
+  }
+  async _rewardedOnce(placement) {
     if (!this.available()) return { ok: false, reason: 'unavailable' };
     try {
       if (ADS.mode === 'test') {
@@ -76,8 +94,8 @@ export class AdService {
         }
         // Ödül olayı kapanıştan sonra da gelebilir: kısa süre bekle.
         for (let i = 0; i < 15 && !rewarded && !failed; i++) await sleep(100);
-      } finally { for (const h of subs) { try { h?.remove?.(); } catch { /* yok say */ } } setTimeout(() => this._pre('r'), 800); }
-      if (failed) return { ok: false, reason: 'error', error: 'gösterilemedi: ' + String(failed?.message ?? failed?.code ?? '').slice(0, 60) };
+      } finally { for (const h of subs) { try { h?.remove?.(); } catch { /* yok say */ } } if (!failed) setTimeout(() => { if (!this._ready?.r) this._pre('r'); }, 800); }
+      if (failed) return { ok: false, reason: 'error', notShown: !rewarded && !trace.includes('kapandı'), error: 'gösterilemedi: ' + String(failed?.message ?? failed?.code ?? '').slice(0, 60) };
       if (!rewarded) return { ok: false, reason: 'cancelled', error: 'olaylar: ' + (trace.join(',') || 'yok') };
       this.shown++; return { ok: true, token: `a${++tokenSeq}-${Date.now()}` };
     } catch (e) {

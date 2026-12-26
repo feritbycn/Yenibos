@@ -477,7 +477,7 @@ export class Game {
     if (!this.ads.available()) { this.ui.toast('Reklam servisi hazır değil. Ödül verilmedi.', 'bad'); return false; }
     if (this.adBusy) return false;                       // çift dokunuşta ikinci reklam/ödül olmasın
     this.adBusy = true; this.adOpen = true; let r; try { r = await this.ads.showRewarded(placement); } finally { this.adOpen = false; this.adBusy = false; }
-    if (!r.ok) { this.track(r.reason === 'cancelled' ? 'adskip' : 'aderr', placement); this.save.save(); this.ui.toast(r.reason === 'cancelled' ? 'Reklam tamamlanmadı, ödül verilmedi.' : 'Reklam yüklenemedi. Daha sonra tekrar dene.' + (r.error ? ` (${String(r.error).slice(0, 70)})` : ''), 'bad'); return false; }
+    if (!r.ok) { this.track(r.reason === 'cancelled' ? 'adskip' : 'aderr', placement, r.code || 0); this.save.save(); this.ui.toast(r.reason === 'cancelled' ? 'Reklam tamamlanmadı, ödül verilmedi.' : 'Reklam yüklenemedi. Daha sonra tekrar dene.' + (r.error ? ` (${String(r.error).slice(0, 70)})` : ''), 'bad'); return false; }
     if (!this.ads.consume(r.token)) return false;
     this.save.data.stats.ads++; this.save.data.adBy[placement] = (this.save.data.adBy[placement] || 0) + 1; this.track('ad', placement);
     const g = placement.startsWith('power-') ? placement.slice(6) : AD_GIVES[placement]; if (g) this.adGain(g, 1);

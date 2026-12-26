@@ -90,13 +90,14 @@ const POW = { call: 'Otobüs Çağır', vip: 'VIP Hakkı', shuffle: 'Karıştır
 const PW = { ...POW, undo: 'Geri Al', recall: 'Geri Çağır', convert: 'Değiştir' };
 const ADP = { 'revive-undo': 'Kaybedince geri alma', 'call-pick': 'Otobüs çağırma', convert: 'Otobüsü değiştirme', 'color-shuffle': '+1 Karıştır', wheel: 'Çark çevirme hakkı', 'offer-power': '+1 VIP Hakkı', 'extra-slot': 'Ek park yeri', 'undo-move': '+1 Geri Al', 'revive-clear': 'Kaybedince devam etme' };
 const gain = (p, v) => p.startsWith('power-') ? '+1 ' + (PW[p.slice(6)] || p.slice(6)) : p === 'double-reward' ? `2 kat ödül${v ? `: +${num(v)} jeton` : ''}` : p.startsWith('supply-') ? `Günlük ikmal${v ? `: +${num(v)} jeton` : ''}` : ADP[p] || p;
+const ADERR = { 1: 'Google o an gösterecek reklam bulamadı', 2: 'Oyuncunun interneti yoktu ya da kesildi', 3: 'AdMob birim ya da hesap ayarı sorunu', 4: 'Çok sık reklam istendi', 5: 'Reklam yüklendi ama ekrana gelmedi', 9: 'Bilinmeyen hata' };
 /** Etkinlik satırı: [başlık, ayrıntı, reklam mı] */
 function describe(e) {
   const p = String(e.p || ''), v = int(e.v);
   switch (e.k) {
     case 'ad': return ['Reklam izledi', 'Aldığı: ' + gain(p, v), true];
     case 'adskip': return ['Reklamı yarıda bıraktı', 'Ödül verilmedi (' + gain(p, 0) + ')', false];
-    case 'aderr': return ['Reklam açılamadı', 'Ödül verilmedi (' + gain(p, 0) + ')', false];
+    case 'aderr': return ['Reklam açılamadı', 'Ödül verilmedi (' + gain(p, 0) + '). Neden: ' + (ADERR[v] || 'bu sürüm nedeni bildirmiyor'), false];
     case 'adauto': return ['Seviye arası reklam gördü', 'Ödülsüz', false];
     case 'wheel': return ['Çark çevirdi', p ? `+${v} ${PW[p] || p}` : `+${num(v)} jeton`, false];
     case 'win': return ['Seviye ' + num(v) + ' bitti', p + ' yıldız', false];
